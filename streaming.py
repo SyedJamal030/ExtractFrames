@@ -84,7 +84,7 @@ class LiveStreamGui(QMainWindow):
 
         # Setting Application Icon
         icon = QtGui.QIcon()
-        icon.addPixmap(QtGui.QPixmap("res/app_icn.jpg"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon.addPixmap(QtGui.QPixmap("assets/icons/app_icn.jpg"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
         self.setWindowIcon(icon)
 
         # Parent Widget where all child widgets will load
@@ -467,7 +467,7 @@ class LiveStreamGui(QMainWindow):
 
         # Button: Geo
         icon1 = QtGui.QIcon()
-        icon1.addPixmap(QtGui.QPixmap("res/geo_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon1.addPixmap(QtGui.QPixmap("assets/icons/geo_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
         self.btn_geo.setIcon(icon1)
 
         self.btn_geo.setFont(self.font)
@@ -477,7 +477,7 @@ class LiveStreamGui(QMainWindow):
 
         # Button: Ary
         icon2 = QtGui.QIcon()
-        icon2.addPixmap(QtGui.QPixmap("res/ary_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon2.addPixmap(QtGui.QPixmap("assets/icons/ary_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
         self.btn_ary.setIcon(icon2)
         self.btn_ary.setFont(self.font)
         self.btn_ary.setMinimumSize(QtCore.QSize(100, 35))
@@ -486,7 +486,7 @@ class LiveStreamGui(QMainWindow):
 
         # Button: Samma
         icon3 = QtGui.QIcon()
-        icon3.addPixmap(QtGui.QPixmap("res/samaa_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon3.addPixmap(QtGui.QPixmap("assets/icons/samaa_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
         self.btn_sam.setIcon(icon3)
         self.btn_sam.setFont(self.font)
         self.btn_sam.setMinimumSize(QtCore.QSize(100, 35))
@@ -495,7 +495,7 @@ class LiveStreamGui(QMainWindow):
 
         # Button: Aaj
         icon4 = QtGui.QIcon()
-        icon4.addPixmap(QtGui.QPixmap("res/aaj_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon4.addPixmap(QtGui.QPixmap("assets/icons/aaj_icn.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
         self.btn_aaj.setIcon(icon4)
         self.btn_aaj.setIconSize(QtCore.QSize(25, 25))
         self.btn_aaj.setObjectName("btn_aaj")
