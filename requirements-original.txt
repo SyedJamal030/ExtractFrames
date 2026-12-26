@@ -1,0 +1,9 @@
+# Recorded in the 2020 venv (Python 3.6, 64-bit)
+PyQt5==5.15.1
+PyQt5-sip==12.8.1
+python-vlc==3.0.11115
+pafy==0.5.5
+youtube_dl==2020.9.20
+# extract.py only
+opencv-python==4.4.0.44
+numpy==1.19.2
