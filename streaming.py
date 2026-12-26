@@ -72,10 +72,10 @@ class LiveStreamGui(QMainWindow):
         # self.base_path = 'saved_images/'
         self.parent_dir = 'saved_images'
 
-        self.url_geo = 'https://youtu.be/sOdRPZwcxOw'
-        self.url_ary = 'https://youtu.be/lDMWKVbMc9I'
-        self.url_sam = 'https://youtu.be/iMdSUF1PjIc'
-        self.url_aaj = 'https://youtu.be/iJ_z520N3E4'
+        self.url_geo = 'https://youtu.be/t3fvgmDDmdc'
+        self.url_ary = 'https://youtu.be/5FW9ZVMR_7M'
+        self.url_sam = 'https://youtu.be/aiod9yHW7kU'
+        self.url_aaj = 'https://youtu.be/gndJHsQ5zR4'
 
         # Parent Window Initialization
         self.setObjectName("mainWindow")
