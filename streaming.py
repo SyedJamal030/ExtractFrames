@@ -7,9 +7,9 @@ from os.path import expanduser
 from threading import Event
 
 import vlc
+import yt_dlp
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QMainWindow, QApplication, QFileDialog
-from pafy import pafy
 
 
 class CapImage(QtCore.QThread):
@@ -310,15 +310,31 @@ class LiveStreamGui(QMainWindow):
         self.show_message('Please wait, fetching the video...')
 
         try:
-            video = pafy.new(self._url)
-            best = video.getbest()
-            playable = best.url
+            ydl_opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "format": "best[ext=mp4]/bestvideo[ext=mp4]/best",
+                "extractor_args": {
+                    "youtube": {
+                        "player_client": ["web_safari", "web_embedded", "-tv_downgraded"],
+                    }
+                },
+            }
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(self._url, download=False)
+
+            playable = info.get("url")
+            if not playable and "requested_formats" in info and info["requested_formats"]:
+                playable = info["requested_formats"][0].get("url")
+            if not playable:
+                raise RuntimeError("No playable stream URL found")
+
             Media = self.Instance.media_new(playable)
             self.player.set_media(Media)
         except Exception as ex:
             self.show_message('Unable to play this URL. Try again. If the issue continues, '
                               'the URL may expired.')
-            # print(str(ex))
+            print(f"Stream extraction error: {ex}")
             self._url = temp_url
             self.parent_dir = temp
             self.save_loc = temp_loc
@@ -600,3 +616,4 @@ if __name__ == '__main__':
     view = LiveStreamGui()
     view.show()
     sys.exit(LivGui.exec_())
+    
