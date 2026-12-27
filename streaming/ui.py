@@ -48,6 +48,7 @@ class LiveStreamGui(QMainWindow):
         self.setObjectName("mainWindow")
         self.setWindowModality(QtCore.Qt.NonModal)
         self.setMinimumSize(800, 600)
+        self.resize(*config.WINDOW_SIZE)
 
         # Application Icon
         icon = QtGui.QIcon()

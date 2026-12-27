@@ -55,6 +55,10 @@ class SwitchTest(unittest.TestCase):
     def message(self) -> str:
         return self.gui.statusbar.currentMessage()
 
+    def test_window_opens_at_16_9(self) -> None:
+        self.gui.show()
+        self.assertEqual(self.gui.width() * 9, self.gui.height() * 16)
+
     def test_switch_stops_capture(self) -> None:
         self.capture_on_geo()
         thread = self.gui._capture_thread
