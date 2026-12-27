@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 APP_TITLE = "Capture YouTube Stream"
-APP_ICON = "assets/icons/app_icn.jpg"
+APP_ICON = "assets/icons/app_icn.png"
 WINDOW_SIZE = (1120, 630)  # 16:9 at startup
 MESSAGE_MS = 5000
 HEALTH_MS = 5000  # how often the stream is checked

@@ -1,5 +1,5 @@
 import PyQt5
-import sys, os
+import ctypes, sys, os
 from pathlib import Path
 
 plugins = Path(PyQt5.__file__).parent / "Qt5" / "plugins" / "platforms"
@@ -23,6 +23,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # VLC needs a native video frame; keep the other widgets non-native (mouse pointer)
     QApplication.setAttribute(QtCore.Qt.AA_DontCreateNativeWidgetSiblings)
+    if sys.platform == "win32":  # own taskbar entry and icon, not Python's
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ExtractFrames")
     app = QApplication(sys.argv)
     try:
         capture.ensure_folders(config.BASE_DIR)
