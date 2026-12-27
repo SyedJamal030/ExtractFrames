@@ -18,6 +18,7 @@ YDL_OPTS: dict[str, Any] = {
     "quiet": True,
     "no_warnings": True,
     "format": "best[ext=mp4]/bestvideo[ext=mp4]/best",
+    "format_sort": ["res:480", "+height", "+fps"],
     "extractor_args": {
         "youtube": {"player_client": ["web_safari", "web_embedded", "-tv_downgraded"]},
     },
