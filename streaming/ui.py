@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QFileDialog, QMainWindow
 
 from . import capture, config
 from .player import VlcPlayer
-from .stream import resolve_stream_url
+from .stream import StreamLoader
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +19,7 @@ class LiveStreamGui(QMainWindow):
         super().__init__()
 
         self.player = player
+        self.loader = StreamLoader(self)
         self._url: str | None = None
         self.user_dir: str | None = None
         self.save_dir: str = config.BASE_DIR
@@ -55,6 +56,7 @@ class LiveStreamGui(QMainWindow):
         # Video frame
         self.VidLayout = QtWidgets.QVBoxLayout()
         self.vidFrame = QtWidgets.QFrame(self.centralWidget)
+        self.vidFrame.setAttribute(QtCore.Qt.WA_DontCreateNativeAncestors)
 
         # Creation order below sets the Tab order.
         self.BtnExtLayout = QtWidgets.QHBoxLayout()
@@ -88,6 +90,8 @@ class LiveStreamGui(QMainWindow):
         self.btn_stop.setEnabled(False)
 
     def _connect(self) -> None:
+        self.loader.loaded.connect(self._on_stream_loaded)
+        self.loader.failed.connect(self._on_stream_failed)
         # press enter after pasting url into text box
         self.txt_link.returnPressed.connect(lambda: self.play(self.txt_link.text()))
         self.btn_start.clicked.connect(self.start_capture)
@@ -303,27 +307,31 @@ class LiveStreamGui(QMainWindow):
         log.info("Save location: %s", self.save_dir)
 
     def play(self, url: str) -> None:
-        if url == "":
+        if url == "" or url == self.loader.pending:
             return
-        if self._url == url:
+        if url == self._url:
+            self.loader.cancel()
             self.show_message("Current URL is playing...")
             return
+        self.show_message("Please wait, fetching the video...")
+        self.loader.load(url)
 
-        previous_url, previous_dir = self._url, self.save_dir
+    def _on_stream_failed(self, url: str) -> None:
+        self.show_message("Unable to play this URL. Try again. If the issue continues, "
+                          "the URL may expired.")
+
+    def _on_stream_loaded(self, url: str, stream_url: str) -> None:
+        try:
+            self.player.load(stream_url)
+        except Exception:
+            log.exception("VLC load error")
+            self._on_stream_failed(url)
+            return
+
+        # Changed only now, so the old video keeps its own folder and name while loading
         self._url = url
         self.save_dir = capture.channel_dir(self.user_dir or config.BASE_DIR, url)
         self.prefix = config.prefix_for(url)
-        self.show_message("Please wait, fetching the video...")
-
-        try:
-            self.player.load(resolve_stream_url(url))
-        except Exception:
-            log.exception("Stream extraction error")
-            self.show_message("Unable to play this URL. Try again. If the issue continues, "
-                              "the URL may expired.")
-            # self.prefix is not restored, as in the original (known bug, Phase 8)
-            self._url, self.save_dir = previous_url, previous_dir
-            return
 
         try:
             if self.player.is_playing():
@@ -340,7 +348,8 @@ class LiveStreamGui(QMainWindow):
 
         log.info("Playing %s", url)
         self.show_message("Video started")
-        self.txt_link.setText("")
+        if self.txt_link.text() == url:  # keep anything typed while loading
+            self.txt_link.setText("")
         self.btn_start.setEnabled(True)
 
     def start_capture(self) -> None:

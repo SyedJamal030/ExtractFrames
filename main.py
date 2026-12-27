@@ -8,6 +8,7 @@ if plugins.is_dir():
 
 import logging
 
+from PyQt5 import QtCore
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
 
@@ -20,6 +21,8 @@ log = logging.getLogger("streaming")
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # VLC needs a native video frame; keep the other widgets non-native (mouse pointer)
+    QApplication.setAttribute(QtCore.Qt.AA_DontCreateNativeWidgetSiblings)
     app = QApplication(sys.argv)
     try:
         capture.ensure_folders(config.BASE_DIR)
