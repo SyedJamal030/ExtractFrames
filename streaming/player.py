@@ -1,6 +1,7 @@
 """Thin wrapper around the VLC media player, and the thread that drives it."""
 
 import logging
+import os
 import platform
 from collections.abc import Callable
 from queue import Queue
@@ -63,7 +64,9 @@ class VlcPlayer:
         if not self._lock.acquire(blocking=False):
             return False
         try:
-            return self._player.video_take_snapshot(0, path, 0, 0) == 0
+            result = self._player.video_take_snapshot(0, path, 0, 0)
+            # VLC can report success without writing anything
+            return result == 0 and os.path.isfile(path)
         finally:
             self._lock.release()
 

@@ -61,8 +61,14 @@ class PlayerTest(unittest.TestCase):
 
     def test_snapshot_result(self) -> None:
         self.media.video_take_snapshot.return_value = 0
-        self.assertTrue(VlcPlayer().snapshot("x.jpg"))
+        with mock.patch("os.path.isfile", return_value=True):
+            self.assertTrue(VlcPlayer().snapshot("x.jpg"))
         self.media.video_take_snapshot.assert_called_with(0, "x.jpg", 0, 0)
+
+    def test_snapshot_without_a_file_fails(self) -> None:
+        self.media.video_take_snapshot.return_value = 0
+        with mock.patch("os.path.isfile", return_value=False):
+            self.assertFalse(VlcPlayer().snapshot("x.jpg"))
 
     def test_busy_player_does_not_block(self) -> None:
         player = VlcPlayer()

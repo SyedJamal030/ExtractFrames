@@ -11,7 +11,8 @@ MESSAGE_MS = 5000
 HEALTH_MS = 5000  # how often the stream is checked
 STALL_CHECKS = 4  # checks in a row without progress before reloading
 EXIT_TIMEOUT_MS = 10000  # longest wait for VLC to stop on Exit
-BASE_DIR = os.environ.get("EXTRACT_FRAMES_BASE_DIR", "saved_images")
+FOLDER_NAME = "saved_images"  # created inside a folder picked by the user
+BASE_DIR = os.environ.get("EXTRACT_FRAMES_BASE_DIR", FOLDER_NAME)  # default location
 README_NAME = "ReadMe.md"
 README_TEXT = (
     "# Automated capture folder.\n"
@@ -43,28 +44,28 @@ class Channel:
 # Order here is the button order in the window.
 CHANNELS: tuple[Channel, ...] = (
     Channel(
-        "Geo News",
+        " Geo News",
         "https://youtu.be/t3fvgmDDmdc",
         "geo",
         "GEO",
         "assets/icons/geo_icn.png",
     ),
     Channel(
-        "ARY News",
+        " ARY News",
         "https://youtu.be/5FW9ZVMR_7M",
         "ary",
         "ARY",
         "assets/icons/ary_icn.png",
     ),
     Channel(
-        "Samaa News",
+        " Samaa News",
         "https://youtu.be/aiod9yHW7kU",
         "samaa",
         "SAMAA",
         "assets/icons/samaa_icn.png",
     ),
     Channel(
-        "Aaj News",
+        " Aaj News",
         "https://youtu.be/gndJHsQ5zR4",
         "aaj",
         "AAJ",

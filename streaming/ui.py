@@ -36,7 +36,6 @@ class LiveStreamGui(QMainWindow):
         self._capturing = False
         self._closing = False
         self._closed = False
-        self._quit_scheduled = False
         self._sized = False
         self._reset_health()
         self.user_dir: str | None = None
@@ -319,7 +318,7 @@ class LiveStreamGui(QMainWindow):
         )
         if input_dir == "":
             return
-        user_dir = os.path.join(input_dir, config.BASE_DIR)
+        user_dir = os.path.join(input_dir, config.FOLDER_NAME)
         try:
             capture.ensure_folders(user_dir)
         except OSError:
@@ -540,9 +539,7 @@ class LiveStreamGui(QMainWindow):
         for thread in self._threads:
             thread.wait(2000)
         self._threads = [t for t in self._threads if t.isRunning()]
-        if not self._quit_scheduled:
-            self._quit_scheduled = True
-            QtCore.QTimer.singleShot(config.EXIT_TIMEOUT_MS, self._quit)
+        QtCore.QTimer.singleShot(config.EXIT_TIMEOUT_MS, self._quit)
         self.worker.run(self.player.stop, lambda _result: self._quit())
 
     def _quit(self) -> None:

@@ -76,8 +76,7 @@ def main() -> int:
     view.show()
     code = app.exec_()
 
-    # Replace this guard with a bounded worker/VLC shutdown method on LiveStreamGui
-    # once its teardown contract is verified.
+    # VLC never finished stopping: skip teardown, which could crash
     if getattr(getattr(view, "worker", None), "busy", False):
         log.warning(
             "Worker still busy after event loop exit; forcing process exit (%s)", code

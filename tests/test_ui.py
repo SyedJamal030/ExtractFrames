@@ -85,6 +85,13 @@ class SwitchTest(unittest.TestCase):
         self.gui.show()
         self.assertEqual((self.gui.width(), self.gui.height()), (1000, 700))
 
+    def test_picked_folder_beats_default_location(self) -> None:
+        with mock.patch.object(config, "BASE_DIR", os.path.abspath("elsewhere")), \
+             mock.patch.object(ui.QFileDialog, "getExistingDirectory", return_value="picked"), \
+             mock.patch.object(capture, "ensure_folders"):
+            self.gui.choose_directory()
+        self.assertEqual(self.gui.user_dir, os.path.join("picked", "saved_images"))
+
     def test_switch_stops_capture(self) -> None:
         self.capture_on_geo()
         thread = self.gui._capture_thread
