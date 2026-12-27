@@ -66,7 +66,7 @@ class StreamLoaderTest(unittest.TestCase):
         first = self.loader.load("a")
         second = self.loader.load("b")
         self.finish("b", second)
-        self.finish("a", first)  # older lookup finishes last
+        self.finish("a", first)
         self.assertEqual(self.loaded, [("b", "stream-b")])
         self.assertIsNone(self.loader.pending)
 

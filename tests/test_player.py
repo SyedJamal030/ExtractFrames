@@ -1,6 +1,6 @@
 import sys
 import unittest
-from threading import get_ident
+from threading import Lock, get_ident
 from unittest import mock
 
 from PyQt5.QtTest import QTest
@@ -19,6 +19,28 @@ class WorkerTest(unittest.TestCase):
             QTest.qWait(10)
         self.assertNotEqual(results, [get_ident()])
         self.assertEqual(len(results), 1)
+        self.assertFalse(worker.busy)
+
+    def test_multiple_queued_jobs_drain_and_clear_busy(self) -> None:
+        worker, results = Worker(), []
+        gate = Lock()
+        gate.acquire()
+
+        def first_job() -> str:
+            gate.acquire()
+            gate.release()
+            return "first"
+
+        worker.run(first_job, results.append)
+        worker.run(lambda: "second", results.append)
+        self.assertTrue(worker.busy)
+        gate.release()
+
+        for _ in range(200):
+            if len(results) == 2:
+                break
+            QTest.qWait(10)
+        self.assertEqual(results, ["first", "second"])
         self.assertFalse(worker.busy)
 
 
@@ -53,6 +75,11 @@ class PlayerTest(unittest.TestCase):
         self.media.get_time.return_value = 5
         self.media.get_state.return_value = self.vlc.State.Error
         self.assertEqual(VlcPlayer().status(), ("ended", 5))
+
+    def test_status_clamps_negative_position(self) -> None:
+        self.media.get_time.return_value = -1
+        self.media.get_state.return_value = self.vlc.State.Playing
+        self.assertEqual(VlcPlayer().status(), ("playing", 0))
 
     def test_start_failure(self) -> None:
         self.vlc.Instance.return_value = None

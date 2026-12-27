@@ -1,43 +1,94 @@
-import PyQt5
-import ctypes, sys, os
+import ctypes
+import logging
+import os
+import sys
 from pathlib import Path
+
+import PyQt5
+from PyQt5 import QtCore
+from PyQt5.QtWidgets import QApplication, QMessageBox
 
 plugins = Path(PyQt5.__file__).parent / "Qt5" / "plugins" / "platforms"
 if plugins.is_dir():
     os.environ.setdefault("QT_QPA_PLATFORM_PLUGIN_PATH", str(plugins))
 
-import logging
-
-from PyQt5 import QtCore
-from PyQt5.QtWidgets import QApplication, QMessageBox
-
-
 from streaming import capture, config
 from streaming.player import PlayerError, VlcPlayer
 from streaming.ui import LiveStreamGui
 
-
 log = logging.getLogger("streaming")
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    # VLC needs a native video frame; keep the other widgets non-native (mouse pointer)
+
+def _set_windows_app_id(app_id: str) -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        hr = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+        if hr != 0:
+            log.warning(
+                "SetCurrentProcessExplicitAppUserModelID failed with HRESULT %s", hr
+            )
+    except (AttributeError, OSError) as ex:
+        log.warning("Failed to set Windows AppUserModelID: %s", ex)
+
+
+def _install_excepthook() -> None:
+    previous_hook = sys.excepthook
+
+    def _handle_exception(exc_type, exc_value, exc_tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            previous_hook(exc_type, exc_value, exc_tb)
+            return
+        log.critical("Unhandled exception", exc_info=(exc_type, exc_value, exc_tb))
+        previous_hook(exc_type, exc_value, exc_tb)
+
+    sys.excepthook = _handle_exception
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    _install_excepthook()
+    log.debug(
+        "QT_QPA_PLATFORM_PLUGIN_PATH=%s", os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH")
+    )
+
+    # VLC needs a native video frame; keep the other widgets non-native (mouse pointer).
     QApplication.setAttribute(QtCore.Qt.AA_DontCreateNativeWidgetSiblings)
-    if sys.platform == "win32":  # own taskbar entry and icon, not Python's
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ExtractFrames")
+    _set_windows_app_id("ExtractFrames")
+
     app = QApplication(sys.argv)
     try:
         capture.ensure_folders(config.BASE_DIR)
         player = VlcPlayer()
     except (OSError, PlayerError) as ex:
         log.exception("Startup failed")
-        QMessageBox.critical(None, config.APP_TITLE,
-                             f"Could not start: {ex}\n\nCheck that VLC (64-bit) is installed.")
-        sys.exit(1)
+        QMessageBox.critical(
+            None,
+            config.APP_TITLE,
+            f"Could not start: {ex}\n\nCheck that VLC (64-bit) is installed.",
+        )
+        return 1
+
     view = LiveStreamGui(player)
     view.show()
     code = app.exec_()
-    if view.worker.busy:  # VLC never finished stopping: skip teardown, which could crash
+
+    # Replace this guard with a bounded worker/VLC shutdown method on LiveStreamGui
+    # once its teardown contract is verified.
+    if getattr(getattr(view, "worker", None), "busy", False):
+        log.warning(
+            "Worker still busy after event loop exit; forcing process exit (%s)", code
+        )
+        for handler in logging.getLogger().handlers:
+            handler.flush()
         logging.shutdown()
         os._exit(code)
-    sys.exit(code)
+
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

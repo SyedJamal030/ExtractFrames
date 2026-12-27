@@ -1,4 +1,5 @@
 """Main window: widgets, layout and wiring."""
+
 import logging
 import os
 from os.path import expanduser
@@ -23,7 +24,6 @@ def window_size(width: int, extra_w: int, extra_h: int, max_h: int) -> tuple[int
 
 
 class LiveStreamGui(QMainWindow):
-
     def __init__(self, player: VlcPlayer) -> None:
         super().__init__()
 
@@ -33,8 +33,10 @@ class LiveStreamGui(QMainWindow):
         self._url: str | None = None
         self._starting: str | None = None  # URL being handed to VLC
         self._reconnecting = False
+        self._capturing = False
         self._closing = False
         self._closed = False
+        self._quit_scheduled = False
         self._sized = False
         self._reset_health()
         self.user_dir: str | None = None
@@ -54,17 +56,16 @@ class LiveStreamGui(QMainWindow):
         self.health_timer.start(config.HEALTH_MS)
 
     def _create_widgets(self) -> None:
-        # Parent Window Initialization
         self.setObjectName("mainWindow")
         self.setWindowModality(QtCore.Qt.NonModal)
         self.setMinimumSize(800, 600)
 
-        # Application Icon
         icon = QtGui.QIcon()
-        icon.addPixmap(QtGui.QPixmap(config.APP_ICON), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon.addPixmap(
+            QtGui.QPixmap(config.APP_ICON), QtGui.QIcon.Normal, QtGui.QIcon.Off
+        )
         self.setWindowIcon(icon)
 
-        # Parent widget and grid layout for a responsive design
         self.centralWidget = QtWidgets.QWidget(self)
         self.centralWidget.setObjectName("centralWidget")
         self.gridLayout = QtWidgets.QGridLayout(self.centralWidget)
@@ -72,7 +73,6 @@ class LiveStreamGui(QMainWindow):
         self.gridLayout.setContentsMargins(5, 5, 5, 5)
         self.gridLayout.setSpacing(5)
 
-        # Video frame
         self.VidLayout = QtWidgets.QVBoxLayout()
         self.vidFrame = QtWidgets.QFrame(self.centralWidget)
         self.vidFrame.setAttribute(QtCore.Qt.WA_DontCreateNativeAncestors)
@@ -97,7 +97,9 @@ class LiveStreamGui(QMainWindow):
         self.txt_link = QtWidgets.QLineEdit(self.centralWidget)
 
         self.StandardButtonsLayout = QtWidgets.QHBoxLayout()
-        self.channel_buttons = [QtWidgets.QPushButton(self.centralWidget) for _ in config.CHANNELS]
+        self.channel_buttons = [
+            QtWidgets.QPushButton(self.centralWidget) for _ in config.CHANNELS
+        ]
 
         self.OutLayout = QtWidgets.QHBoxLayout()
         self.lbl_img_count = QtWidgets.QLabel(self.centralWidget)
@@ -129,13 +131,11 @@ class LiveStreamGui(QMainWindow):
         font.setBold(False)
         font.setPointSize(8)
 
-        # Label: Capture Image After Every ____ Seconds
         font.setBold(True)
         self.lbl_seconds.setFont(font)
         self.lbl_seconds.setObjectName("lbl_seconds")
         self.BtnExtLayout.addWidget(self.lbl_seconds)
 
-        # Label: Seconds Selector
         font.setBold(False)
         self.spin_secs.setFont(font)
         self.spin_secs.setMinimum(1)
@@ -144,47 +144,40 @@ class LiveStreamGui(QMainWindow):
         self.BtnExtLayout.addWidget(self.spin_secs, 0, alignment=QtCore.Qt.AlignLeft)
         self.BtnExtLayout.setAlignment(QtCore.Qt.AlignVCenter)
 
-        # Label: 'sec'
         self.lbl_sec_info.setFont(font)
         self.lbl_sec_info.setStyleSheet("color: gray;")
         self.lbl_sec_info.setObjectName("lbl_sec_info")
         self.BtnExtLayout.addWidget(self.lbl_sec_info)
 
-        # Stretching Horizontal Layout Components for responsivness
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Minimum)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Minimum
+        )
         sizePolicy.setHorizontalStretch(1)
         sizePolicy.setVerticalStretch(1)
         sizePolicy.setHeightForWidth(self.btn_exit.sizePolicy().hasHeightForWidth())
 
-        # Button: Exit
         self.btn_exit.setSizePolicy(sizePolicy)
         self.btn_exit.setMinimumSize(QtCore.QSize(100, 25))
-
         self.btn_exit.setFont(font)
         self.btn_exit.setObjectName("btn_exit")
         self.BtnExtLayout.addWidget(self.btn_exit, 0, alignment=QtCore.Qt.AlignRight)
         self.gridLayout.addLayout(self.BtnExtLayout, 10, 0, 1, 1)
 
-        # Video Layout
         self.VidLayout.setContentsMargins(10, 10, 10, 10)
         self.VidLayout.setSpacing(5)
         self.VidLayout.setObjectName("VidLayout")
 
-        # Video Frame [Where video will be loaded]
-        self.vidFrame.setStyleSheet("border: 1px solid black; padding 5px;")
+        self.vidFrame.setStyleSheet("border: 1px solid black; padding: 5px;")
         self.vidFrame.setFrameShape(QtWidgets.QFrame.Box)
         self.vidFrame.setFrameShadow(QtWidgets.QFrame.Raised)
         self.vidFrame.setObjectName("vidFrame")
-
         self.VidLayout.addWidget(self.vidFrame)
         self.gridLayout.addLayout(self.VidLayout, 0, 0, 1, 1)
 
-        # Button Layout: All Standard links [Buttons] are placed here
         self.BtnLayout.setContentsMargins(10, 10, 10, 10)
         self.BtnLayout.setSpacing(5)
         self.BtnLayout.setObjectName("BtnLayout")
 
-        # Label: Link: Enter Link
         font.setBold(True)
         self.lbl_link.setFont(font)
         self.lbl_link.setIndent(0)
@@ -192,7 +185,6 @@ class LiveStreamGui(QMainWindow):
         self.BtnLayout.addWidget(self.lbl_link, 0, alignment=QtCore.Qt.AlignLeft)
         self.BtnLayout.setAlignment(QtCore.Qt.AlignVCenter)
 
-        # Textbox: Place YouTube URL
         font.setBold(False)
         self.txt_link.setFont(font)
         self.txt_link.setMinimumSize(QtCore.QSize(75, 25))
@@ -200,7 +192,6 @@ class LiveStreamGui(QMainWindow):
         self.txt_link.setObjectName("txt_link")
         self.BtnLayout.addWidget(self.txt_link)
 
-        # Button: Choose Location
         font.setBold(True)
         self.btn_location.setFont(font)
         self.btn_location.setMinimumSize(QtCore.QSize(150, 25))
@@ -208,7 +199,6 @@ class LiveStreamGui(QMainWindow):
         self.btn_location.setObjectName("btn_location")
         self.BtnLayout.addWidget(self.btn_location)
 
-        # Button: Start
         font.setBold(False)
         self.btn_start.setFont(font)
         self.btn_start.setMinimumSize(QtCore.QSize(100, 25))
@@ -216,13 +206,10 @@ class LiveStreamGui(QMainWindow):
         self.btn_start.setObjectName("btn_start")
         self.BtnLayout.addWidget(self.btn_start)
 
-        # Button: Stop
         self.btn_stop.setFont(font)
         self.btn_stop.setStyleSheet("background: red; color: white;")
         self.btn_stop.setObjectName("btn_stop")
         self.btn_stop.setMinimumSize(QtCore.QSize(100, 25))
-
-        # Layout: Adding Widget
         self.BtnLayout.addWidget(self.btn_stop)
         self.gridLayout.addLayout(self.BtnLayout, 2, 0, 1, 1)
 
@@ -230,10 +217,11 @@ class LiveStreamGui(QMainWindow):
         self.StandardButtonsLayout.setSpacing(50)
         self.StandardButtonsLayout.setObjectName("StandardButtonsLayout")
 
-        # Channel buttons
         for button, channel in zip(self.channel_buttons, config.CHANNELS):
             icon = QtGui.QIcon()
-            icon.addPixmap(QtGui.QPixmap(channel.icon), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+            icon.addPixmap(
+                QtGui.QPixmap(channel.icon), QtGui.QIcon.Normal, QtGui.QIcon.Off
+            )
             button.setIcon(icon)
             button.setFont(font)
             button.setMinimumSize(QtCore.QSize(100, 35))
@@ -246,7 +234,6 @@ class LiveStreamGui(QMainWindow):
         self.OutLayout.setSpacing(5)
         self.OutLayout.setObjectName("OutLayout")
 
-        # Label: Duration
         font.setBold(True)
         self.lbl_duration.setFont(font)
         self.lbl_duration.setMinimumSize(QtCore.QSize(0, 0))
@@ -262,7 +249,6 @@ class LiveStreamGui(QMainWindow):
         self.OutLayout.addWidget(self.val_duration, 0, QtCore.Qt.AlignLeft)
         self.OutLayout.setAlignment(QtCore.Qt.AlignVCenter)
 
-        # Label: Image Count
         font.setBold(True)
         self.lbl_img_count.setFont(font)
         self.lbl_img_count.setMinimumSize(QtCore.QSize(0, 0))
@@ -279,18 +265,15 @@ class LiveStreamGui(QMainWindow):
         self.OutLayout.addWidget(self.val_img_count, 0, QtCore.Qt.AlignRight)
         self.OutLayout.addWidget(self.lbl_img_count, 0, QtCore.Qt.AlignRight)
 
-        # Layout: Adding all widgets
         self.OutLayout.setStretch(1, 1)
         self.gridLayout.addLayout(self.OutLayout, 5, 0, 1, 1)
         self.gridLayout.setRowStretch(0, 10)
         self.setCentralWidget(self.centralWidget)
 
-        # Status Bar
         self.statusbar.setObjectName("statusbar")
         self.statusbar.setStyleSheet("color: red")
         self.setStatusBar(self.statusbar)
 
-        # Setting up text & titles for all widgets
         self._init_text()
 
     def _init_text(self) -> None:
@@ -317,12 +300,12 @@ class LiveStreamGui(QMainWindow):
     def _activity_message(self) -> str:
         """What is happening right now, or "" when nothing is."""
         if self._reconnecting:
-            capturing = " Capture is still on." if self.btn_stop.isEnabled() else ""
+            capturing = " Capture is still on." if self._capturing else ""
             return f"Reconnecting to {config.name_for(self._url)}...{capturing}"
         queued = self.loader.pending or self._starting
         if queued:
             return f"Loading {config.name_for(queued)}..."
-        if self.btn_stop.isEnabled():  # capture is running
+        if self._capturing:
             return f"Capturing {config.name_for(self._url)}..."
         return ""
 
@@ -331,10 +314,12 @@ class LiveStreamGui(QMainWindow):
             self.statusbar.showMessage(self._activity_message())
 
     def choose_directory(self) -> None:
-        input_dir = QFileDialog.getExistingDirectory(None, "Select a folder:", expanduser("~"))
+        input_dir = QFileDialog.getExistingDirectory(
+            None, "Select a folder:", expanduser("~")
+        )
         if input_dir == "":
             return
-        user_dir = os.path.join(input_dir + "/", config.BASE_DIR)
+        user_dir = os.path.join(input_dir, config.BASE_DIR)
         try:
             capture.ensure_folders(user_dir)
         except OSError:
@@ -342,7 +327,9 @@ class LiveStreamGui(QMainWindow):
             self.show_message("Unable to use this folder. Choose another one.")
             return
         self.user_dir = user_dir
-        self.save_dir = user_dir if self._url is None else capture.channel_dir(user_dir, self._url)
+        self.save_dir = (
+            user_dir if self._url is None else capture.channel_dir(user_dir, self._url)
+        )
         log.info("Save location: %s", self.save_dir)
         self.show_message(f"Saving to {self.save_dir}", temporary=True)
 
@@ -354,7 +341,9 @@ class LiveStreamGui(QMainWindow):
         if url == (self.loader.pending or self._starting):
             self.show_message(f"Still loading {name}...", temporary=True)
             return
-        if url == (self._starting or self._url):  # back to the video VLC has: drop the switch
+        if url == (
+            self._starting or self._url
+        ):  # back to the video VLC has: drop the switch
             if self.loader.pending:
                 self.loader.cancel()
                 self._clear_other_link(url)
@@ -362,9 +351,8 @@ class LiveStreamGui(QMainWindow):
             self.show_message(f"{name} is already playing.", temporary=True)
             return
 
-        # Switching: nothing from the previous video may carry on
         message = f"Loading {name}..."
-        if self.btn_stop.isEnabled():  # capture is running
+        if self._capturing:
             self.stop_capture()
             message = f"Capture stopped. {message}"
         self._reconnecting = False
@@ -385,16 +373,22 @@ class LiveStreamGui(QMainWindow):
             return
         current = self._starting or self._url
         if current is None:
-            self.show_message(f"Couldn't load {name}. Try again; the URL may have expired.")
+            self.show_message(
+                f"Couldn't load {name}. Try again; the URL may have expired."
+            )
             return
         self.btn_start.setEnabled(self._starting is None)
-        self.show_message(f"Couldn't load {name}. {config.name_for(current)} is still playing.")
+        self.show_message(
+            f"Couldn't load {name}. {config.name_for(current)} is still playing."
+        )
 
     def _on_stream_loaded(self, url: str, stream_url: str) -> None:
         self._starting = url
         window_id = int(self.vidFrame.winId())
-        self.worker.run(lambda: self.player.play_url(stream_url, window_id),
-                        lambda started: self._on_playing(url, started))
+        self.worker.run(
+            lambda: self.player.play_url(stream_url, window_id),
+            lambda started: self._on_playing(url, started),
+        )
 
     def _on_playing(self, url: str, started: object) -> None:
         if not self.worker.busy:
@@ -410,7 +404,6 @@ class LiveStreamGui(QMainWindow):
                 self.show_message(f"Unable to play {name}.")
             return
 
-        # Changed only now, so the old video keeps its own folder and name while loading
         self._url = url
         self.save_dir = capture.channel_dir(self.user_dir or config.BASE_DIR, url)
         self.prefix = config.prefix_for(url)
@@ -420,14 +413,15 @@ class LiveStreamGui(QMainWindow):
             self.show_message(self._activity_message())
             return
 
-        capturing = self.btn_stop.isEnabled()  # still on after a reconnect
-        if capturing:
+        if self._capturing:
             self.show_message(self._activity_message())
         else:
-            self.show_message(f"Playing {name}. Press Start to capture.", temporary=True)
+            self.show_message(
+                f"Playing {name}. Press Start to capture.", temporary=True
+            )
         if self.txt_link.text() == url:  # keep anything typed while loading
             self.txt_link.clear()
-        self.btn_start.setEnabled(not capturing)
+        self.btn_start.setEnabled(not self._capturing)
 
     def _reset_health(self) -> None:
         self._position: int | None = None  # at the last check
@@ -451,7 +445,6 @@ class LiveStreamGui(QMainWindow):
                 self._reconnecting = False
                 self.show_message(self._activity_message())
             return
-        # A playing video whose position never moved may just not report one
         if state == "playing" and not self._progressed:
             return
         self._bad_checks += 1
@@ -468,12 +461,17 @@ class LiveStreamGui(QMainWindow):
     def start_capture(self) -> None:
         self._threads = [t for t in self._threads if t.isRunning()]
         self._capture_thread = capture.CaptureThread(
-            self.player.snapshot, float(self.spin_secs.value()),
-            self.count, self.save_dir, self.prefix)
+            self.player.snapshot,
+            float(self.spin_secs.value()),
+            self.count,
+            self.save_dir,
+            self.prefix,
+        )
         self._capture_thread.captured.connect(self._on_captured)
         self._threads.append(self._capture_thread)
         self._capture_thread.start()
         self.duration_timer.start()
+        self._capturing = True
         self._set_capturing(True)
         self.show_message(self._activity_message())
         log.info("Capture started: %s", self.save_dir)
@@ -482,6 +480,7 @@ class LiveStreamGui(QMainWindow):
         if self._capture_thread is not None:
             self._capture_thread.stop()
         self.duration_timer.stop()
+        self._capturing = False
         self._set_capturing(False)
         self.show_message("Capture stopped.", temporary=True)
         log.info("Capture stopped at %d images", self.count)
@@ -509,10 +508,15 @@ class LiveStreamGui(QMainWindow):
     def _fit_video_area(self) -> None:
         """Size the window from the laid out widgets, so font scaling is allowed for."""
         width, height = window_size(
-            config.WINDOW_WIDTH, self.width() - self.vidFrame.width(),
-            self.height() - self.vidFrame.height(), self._max_height())
+            config.WINDOW_WIDTH,
+            self.width() - self.vidFrame.width(),
+            self.height() - self.vidFrame.height(),
+            self._max_height(),
+        )
         width = max(width, self.minimumSizeHint().width())
-        self.setMinimumSize(min(self.minimumWidth(), width), min(self.minimumHeight(), height))
+        self.setMinimumSize(
+            min(self.minimumWidth(), width), min(self.minimumHeight(), height)
+        )
         self.resize(width, height)
 
     def _max_height(self) -> int:
@@ -535,9 +539,14 @@ class LiveStreamGui(QMainWindow):
             thread.stop()
         for thread in self._threads:
             thread.wait(2000)
-        QtCore.QTimer.singleShot(config.EXIT_TIMEOUT_MS, self._quit)
+        self._threads = [t for t in self._threads if t.isRunning()]
+        if not self._quit_scheduled:
+            self._quit_scheduled = True
+            QtCore.QTimer.singleShot(config.EXIT_TIMEOUT_MS, self._quit)
         self.worker.run(self.player.stop, lambda _result: self._quit())
 
     def _quit(self) -> None:
+        if self._closed:
+            return
         self._closed = True
         QtWidgets.QApplication.quit()

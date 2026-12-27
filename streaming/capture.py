@@ -1,4 +1,5 @@
 """Save folders, file names and the capture thread."""
+
 import logging
 import os
 import time
@@ -16,14 +17,16 @@ def ensure_folders(root: str) -> None:
     """Create the save folder and its channel subfolders."""
     if not os.path.exists(root):
         os.makedirs(root)
-        with open(os.path.join(root, config.README_NAME), "w", encoding="utf-8") as readme:
+        with open(
+            os.path.join(root, config.README_NAME), "w", encoding="utf-8"
+        ) as readme:
             readme.write(config.README_TEXT)
     for folder in [c.folder for c in config.CHANNELS] + [config.OTHERS_FOLDER]:
         os.makedirs(os.path.join(root, folder), exist_ok=True)
 
 
 def channel_dir(root: str, url: str) -> str:
-    return f"{root}/{config.folder_for(url)}/"
+    return os.path.join(root, config.folder_for(url))
 
 
 def image_path(folder: str, prefix: str | None, when: time.struct_time) -> str:
@@ -42,8 +45,14 @@ class CaptureThread(QtCore.QThread):
 
     captured = QtCore.pyqtSignal(int)
 
-    def __init__(self, snapshot: Callable[[str], bool], interval: float,
-                 count: int, folder: str, prefix: str | None) -> None:
+    def __init__(
+        self,
+        snapshot: Callable[[str], bool],
+        interval: float,
+        count: int,
+        folder: str,
+        prefix: str | None,
+    ) -> None:
         super().__init__()
         self._snapshot = snapshot
         self._interval = interval
@@ -53,16 +62,26 @@ class CaptureThread(QtCore.QThread):
         self._stop_flag = Event()
 
     def run(self) -> None:
+        consecutive_failures = 0
         while not self._stop_flag.wait(self._interval):
             path = image_path(self._folder, self._prefix, time.localtime())
             try:
                 saved = self._snapshot(path)
             except Exception:
-                log.exception("Snapshot error: %s", path)
+                consecutive_failures += 1
+                if consecutive_failures == 1 or consecutive_failures % 10 == 0:
+                    log.exception(
+                        "Snapshot error (count=%d): %s", consecutive_failures, path
+                    )
                 continue
             if not saved:
-                log.warning("Snapshot failed: %s", path)
+                consecutive_failures += 1
+                if consecutive_failures == 1 or consecutive_failures % 10 == 0:
+                    log.warning(
+                        "Snapshot failed (count=%d): %s", consecutive_failures, path
+                    )
                 continue
+            consecutive_failures = 0
             self._count += 1
             self.captured.emit(self._count)
 

@@ -1,6 +1,8 @@
+import os
 import unittest
 from unittest import mock
 
+from PyQt5 import QtWidgets
 from PyQt5.QtTest import QTest
 
 from streaming import capture, config, stream, ui
@@ -34,10 +36,12 @@ class NowWorker:
 
 class SwitchTest(unittest.TestCase):
     def setUp(self) -> None:
-        # No real lookups or capture threads; the player is a fake
-        for patcher in (mock.patch.object(stream, "Thread"),
-                        mock.patch.object(capture, "CaptureThread"),
-                        mock.patch.object(ui, "Worker", NowWorker)):
+        for patcher in (
+            mock.patch.object(stream, "Thread"),
+            mock.patch.object(capture, "CaptureThread"),
+            mock.patch.object(ui, "Worker", NowWorker),
+            mock.patch.object(QtWidgets.QApplication, "quit"),
+        ):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.gui = LiveStreamGui(mock.MagicMock())
@@ -96,7 +100,7 @@ class SwitchTest(unittest.TestCase):
         self.finish()
         self.gui.start_capture()
         folder, prefix = capture.CaptureThread.call_args.args[-2:]
-        self.assertEqual((folder, prefix), ("saved_images/ary/", "ARY"))
+        self.assertEqual((folder, prefix), (os.path.join("saved_images", "ary"), "ARY"))
         self.assertFalse(self.gui.btn_start.isEnabled())
 
     def test_same_channel_keeps_capturing(self) -> None:
@@ -121,7 +125,9 @@ class SwitchTest(unittest.TestCase):
         self.finish(ok=False)
         self.assertEqual(self.gui.txt_link.text(), "bad")
         self.assertTrue(self.gui.btn_start.isEnabled())
-        self.assertEqual(self.message(), "Couldn't load Custom link. Geo News is still playing.")
+        self.assertEqual(
+            self.message(), "Couldn't load Custom link. Geo News is still playing."
+        )
 
     def test_switch_clears_unused_link(self) -> None:
         self.gui.txt_link.setText("half typed")
@@ -171,7 +177,9 @@ class SwitchTest(unittest.TestCase):
         self.capture_on_geo()
         self.check("ended", 0, config.STALL_CHECKS)
         self.assertEqual(self.gui.loader.pending, GEO)
-        self.assertEqual(self.message(), "Reconnecting to Geo News... Capture is still on.")
+        self.assertEqual(
+            self.message(), "Reconnecting to Geo News... Capture is still on."
+        )
         self.finish()
         self.gui._capture_thread.stop.assert_not_called()
         self.assertFalse(self.gui.btn_start.isEnabled())

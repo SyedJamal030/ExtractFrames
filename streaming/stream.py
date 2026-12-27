@@ -1,6 +1,7 @@
 """Turn a YouTube URL into a URL that VLC can play."""
+
 import logging
-from threading import Thread
+from threading import Lock, Thread
 from typing import Any
 
 import yt_dlp
@@ -23,8 +24,10 @@ def pick_url(info: dict[str, Any]) -> str | None:
 
 
 def resolve_stream_url(url: str) -> str:
+    opts = dict(config.YDL_OPTS)
+    opts.setdefault("socket_timeout", 15)
     try:
-        with yt_dlp.YoutubeDL(config.YDL_OPTS) as ydl:
+        with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as ex:
         raise StreamError(f"Could not read {url}: {ex}") from ex
@@ -39,26 +42,32 @@ class StreamLoader(QtCore.QObject):
 
     loaded = QtCore.pyqtSignal(str, str)  # page URL, stream URL
     failed = QtCore.pyqtSignal(str)  # page URL
-    _done = QtCore.pyqtSignal(int, str, str)  # request number, page URL, stream URL or ""
+    _done = QtCore.pyqtSignal(
+        int, str, str
+    )  # request number, page URL, stream URL or ""
 
     def __init__(self, parent: QtCore.QObject | None = None) -> None:
         super().__init__(parent)
+        self._lock = Lock()
         self.pending: str | None = None  # URL being loaded
         self._request = 0
         self._done.connect(self._deliver)  # runs on this object's thread
 
     def load(self, url: str) -> Thread:
-        self.cancel()
-        self.pending = url
+        with self._lock:
+            self._request += 1
+            request_id = self._request
+            self.pending = url
         # daemon: an unfinished lookup does not keep the app open
-        thread = Thread(target=self._resolve, args=(self._request, url), daemon=True)
+        thread = Thread(target=self._resolve, args=(request_id, url), daemon=True)
         thread.start()
         return thread
 
     def cancel(self) -> None:
         """Ignore the result of any lookup still running."""
-        self._request += 1
-        self.pending = None
+        with self._lock:
+            self._request += 1
+            self.pending = None
 
     def _resolve(self, request: int, url: str) -> None:
         try:
@@ -69,9 +78,10 @@ class StreamLoader(QtCore.QObject):
         self._done.emit(request, url, stream_url)
 
     def _deliver(self, request: int, url: str, stream_url: str) -> None:
-        if request != self._request:
-            return
-        self.pending = None
+        with self._lock:
+            if request != self._request:
+                return
+            self.pending = None
         if stream_url:
             self.loaded.emit(url, stream_url)
         else:
