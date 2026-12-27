@@ -34,12 +34,12 @@ class HelpersTest(unittest.TestCase):
 
 
 class CaptureThreadTest(unittest.TestCase):
-    def run_once(self, fail: bool) -> list[int]:
+    def run_once(self, saved: bool = True, fail: bool = False) -> list[int]:
         def snapshot(path: str) -> bool:
             thread.stop()
             if fail:
                 raise RuntimeError("boom")
-            return True
+            return saved
 
         counts: list[int] = []
         thread = capture.CaptureThread(snapshot, 0.01, 4, "d", "GEO")
@@ -48,11 +48,15 @@ class CaptureThreadTest(unittest.TestCase):
         return counts
 
     def test_counts_up(self) -> None:
-        self.assertEqual(self.run_once(fail=False), [5])
+        self.assertEqual(self.run_once(), [5])
+
+    def test_failed_snapshot_is_not_counted(self) -> None:
+        with self.assertLogs(capture.log, "WARNING"):
+            self.assertEqual(self.run_once(saved=False), [])
 
     def test_snapshot_error_is_logged(self) -> None:
         with self.assertLogs(capture.log, "ERROR"):
-            self.assertEqual(self.run_once(fail=True), [5])
+            self.assertEqual(self.run_once(fail=True), [])
 
 
 if __name__ == "__main__":

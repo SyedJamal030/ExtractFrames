@@ -1,8 +1,25 @@
 import sys
 import unittest
+from threading import get_ident
 from unittest import mock
 
-from streaming.player import PlayerError, VlcPlayer
+from PyQt5.QtTest import QTest
+
+from streaming.player import PlayerError, VlcPlayer, Worker
+
+
+class WorkerTest(unittest.TestCase):
+    def test_runs_off_the_ui_thread_and_reports_back(self) -> None:
+        worker, results = Worker(), []
+        worker.run(get_ident, results.append)
+        self.assertTrue(worker.busy)
+        for _ in range(200):
+            if results:
+                break
+            QTest.qWait(10)
+        self.assertNotEqual(results, [get_ident()])
+        self.assertEqual(len(results), 1)
+        self.assertFalse(worker.busy)
 
 
 class PlayerTest(unittest.TestCase):
@@ -13,19 +30,29 @@ class PlayerTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.media = self.vlc.Instance.return_value.media_player_new.return_value
 
-    def test_play_result(self) -> None:
+    def test_play_url(self) -> None:
         self.media.play.return_value = -1
-        self.assertFalse(VlcPlayer().play())
+        with mock.patch("platform.system", return_value="Windows"):
+            self.assertFalse(VlcPlayer().play_url("stream", 7))
+        self.media.set_hwnd.assert_called_with(7)
+        self.vlc.Instance.return_value.media_new.return_value.release.assert_called_once()
 
     def test_snapshot_result(self) -> None:
         self.media.video_take_snapshot.return_value = 0
         self.assertTrue(VlcPlayer().snapshot("x.jpg"))
         self.media.video_take_snapshot.assert_called_with(0, "x.jpg", 0, 0)
 
-    def test_attach_on_windows(self) -> None:
-        with mock.patch("platform.system", return_value="Windows"):
-            VlcPlayer().attach(7)
-        self.media.set_hwnd.assert_called_with(7)
+    def test_busy_player_does_not_block(self) -> None:
+        player = VlcPlayer()
+        with player._lock:
+            self.assertFalse(player.snapshot("x.jpg"))
+            self.assertIsNone(player.status())
+        self.media.video_take_snapshot.assert_not_called()
+
+    def test_status(self) -> None:
+        self.media.get_time.return_value = 5
+        self.media.get_state.return_value = self.vlc.State.Error
+        self.assertEqual(VlcPlayer().status(), ("ended", 5))
 
     def test_start_failure(self) -> None:
         self.vlc.Instance.return_value = None

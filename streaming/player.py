@@ -1,5 +1,13 @@
-"""Thin wrapper around the VLC media player."""
+"""Thin wrapper around the VLC media player, and the thread that drives it."""
+import logging
 import platform
+from collections.abc import Callable
+from queue import Queue
+from threading import Lock, Thread
+
+from PyQt5 import QtCore
+
+log = logging.getLogger(__name__)
 
 
 class PlayerError(Exception):
@@ -8,9 +16,11 @@ class PlayerError(Exception):
 
 class VlcPlayer:
     def __init__(self) -> None:
+        self._lock = Lock()  # held while VLC is busy with a video
         try:
             import vlc  # imported here so a missing VLC can be reported
 
+            self._vlc = vlc
             self._instance = vlc.Instance()
             if self._instance is None:
                 raise PlayerError("VLC did not start")
@@ -21,24 +31,82 @@ class VlcPlayer:
         except Exception as ex:
             raise PlayerError(f"VLC could not be loaded: {ex}") from ex
 
-    def load(self, url: str) -> None:
-        self._player.set_media(self._instance.media_new(url))
-
-    def attach(self, window_id: int) -> None:
-        """Render video inside the given window."""
-        if platform.system() == "Windows":
-            self._player.set_hwnd(window_id)
-        else:
-            self._player.set_xwindow(window_id)
-
-    def is_playing(self) -> bool:
-        return bool(self._player.is_playing())
-
-    def play(self) -> bool:
-        return self._player.play() != -1
+    def play_url(self, url: str, window_id: int) -> bool:
+        """Play a stream inside the given window. Blocks, so use a Worker."""
+        with self._lock:
+            media = self._instance.media_new(url)
+            self._player.set_media(media)
+            media.release()  # the player keeps its own reference
+            if self._player.is_playing():
+                self._player.stop()
+            if platform.system() == "Windows":
+                self._player.set_hwnd(window_id)
+            else:
+                self._player.set_xwindow(window_id)
+            return self._player.play() != -1
 
     def stop(self) -> None:
-        self._player.stop()
+        """Blocks, so use a Worker."""
+        with self._lock:
+            self._player.stop()
 
     def snapshot(self, path: str) -> bool:
-        return self._player.video_take_snapshot(0, path, 0, 0) == 0
+        """Save the current frame. False, without waiting, while VLC is busy."""
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            return self._player.video_take_snapshot(0, path, 0, 0) == 0
+        finally:
+            self._lock.release()
+
+    def status(self) -> tuple[str, int] | None:
+        """("playing", "ended" or "other", position in ms), or None while VLC is busy."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            state = self._player.get_state()
+            if state in (self._vlc.State.Ended, self._vlc.State.Error):
+                name = "ended"
+            elif state == self._vlc.State.Playing:
+                name = "playing"
+            else:
+                name = "other"
+            return name, self._player.get_time()
+        finally:
+            self._lock.release()
+
+
+class Worker(QtCore.QObject):
+    """Run jobs one at a time on a background thread; report back on this object's thread."""
+
+    _done = QtCore.pyqtSignal(object, object)  # callback, result
+
+    def __init__(self, parent: QtCore.QObject | None = None) -> None:
+        super().__init__(parent)
+        self._jobs: Queue = Queue()
+        self._unfinished = 0
+        self._done.connect(self._deliver)
+        # daemon: a job stuck inside VLC does not keep the app open
+        Thread(target=self._loop, daemon=True).start()
+
+    @property
+    def busy(self) -> bool:
+        return self._unfinished > 0
+
+    def run(self, job: Callable[[], object], done: Callable[[object], None]) -> None:
+        self._unfinished += 1
+        self._jobs.put((job, done))
+
+    def _loop(self) -> None:
+        while True:
+            job, done = self._jobs.get()
+            try:
+                result = job()
+            except Exception:
+                log.exception("Player job failed")
+                result = False
+            self._done.emit(done, result)
+
+    def _deliver(self, done: Callable[[object], None], result: object) -> None:
+        self._unfinished -= 1
+        done(result)

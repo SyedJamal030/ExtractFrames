@@ -7,7 +7,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog, QMainWindow
 
 from . import capture, config
-from .player import VlcPlayer
+from .player import VlcPlayer, Worker
 from .stream import StreamLoader
 
 log = logging.getLogger(__name__)
@@ -20,19 +20,28 @@ class LiveStreamGui(QMainWindow):
 
         self.player = player
         self.loader = StreamLoader(self)
+        self.worker = Worker(self)  # VLC calls that can block run here
         self._url: str | None = None
+        self._starting: str | None = None  # URL being handed to VLC
+        self._reconnecting = False
+        self._closing = False
+        self._closed = False
+        self._reset_health()
         self.user_dir: str | None = None
         self.save_dir: str = config.BASE_DIR
         self.prefix: str | None = None
         self.count = 0
         self.seconds = 0
         self._capture_thread: capture.CaptureThread | None = None
-        self._duration_thread: capture.DurationThread | None = None
         self._threads: list[QtCore.QThread] = []  # all started, so Exit can stop them
 
         self._create_widgets()
         self._setup_ui()
+        self.duration_timer = QtCore.QTimer(self)  # ticks on the UI thread
+        self.duration_timer.setInterval(1000)
+        self.health_timer = QtCore.QTimer(self)
         self._connect()
+        self.health_timer.start(config.HEALTH_MS)
 
     def _create_widgets(self) -> None:
         # Parent Window Initialization
@@ -92,6 +101,8 @@ class LiveStreamGui(QMainWindow):
     def _connect(self) -> None:
         self.loader.loaded.connect(self._on_stream_loaded)
         self.loader.failed.connect(self._on_stream_failed)
+        self.duration_timer.timeout.connect(self._tick)
+        self.health_timer.timeout.connect(self._check_stream)
         # press enter after pasting url into text box
         self.txt_link.returnPressed.connect(lambda: self.play(self.txt_link.text()))
         self.btn_start.clicked.connect(self.start_capture)
@@ -295,8 +306,12 @@ class LiveStreamGui(QMainWindow):
 
     def _activity_message(self) -> str:
         """What is happening right now, or "" when nothing is."""
-        if self.loader.pending:
-            return f"Loading {config.name_for(self.loader.pending)}..."
+        if self._reconnecting:
+            capturing = " Capture is still on." if self.btn_stop.isEnabled() else ""
+            return f"Reconnecting to {config.name_for(self._url)}...{capturing}"
+        queued = self.loader.pending or self._starting
+        if queued:
+            return f"Loading {config.name_for(queued)}..."
         if self.btn_stop.isEnabled():  # capture is running
             return f"Capturing {config.name_for(self._url)}..."
         return ""
@@ -326,14 +341,14 @@ class LiveStreamGui(QMainWindow):
             self.show_message("Enter a YouTube URL first.", temporary=True)
             return
         name = config.name_for(url)
-        if url == self.loader.pending:
+        if url == (self.loader.pending or self._starting):
             self.show_message(f"Still loading {name}...", temporary=True)
             return
-        if url == self._url:
-            if self.loader.pending:  # back to the playing video: drop the switch
+        if url == (self._starting or self._url):  # back to the video VLC has: drop the switch
+            if self.loader.pending:
                 self.loader.cancel()
                 self._clear_other_link(url)
-                self.btn_start.setEnabled(True)
+                self.btn_start.setEnabled(self._starting is None)
             self.show_message(f"{name} is already playing.", temporary=True)
             return
 
@@ -342,6 +357,7 @@ class LiveStreamGui(QMainWindow):
         if self.btn_stop.isEnabled():  # capture is running
             self.stop_capture()
             message = f"Capture stopped. {message}"
+        self._reconnecting = False
         self.btn_start.setEnabled(False)
         self._clear_other_link(url)
         self.show_message(message)
@@ -354,63 +370,108 @@ class LiveStreamGui(QMainWindow):
 
     def _on_stream_failed(self, url: str) -> None:
         name = config.name_for(url)
-        if self._url is None:
+        if self._reconnecting:  # the health check tries again
+            self.show_message(f"Couldn't reconnect to {name}. Retrying...")
+            return
+        current = self._starting or self._url
+        if current is None:
             self.show_message(f"Couldn't load {name}. Try again; the URL may have expired.")
             return
-        self.btn_start.setEnabled(True)
-        self.show_message(f"Couldn't load {name}. {config.name_for(self._url)} is still playing.")
+        self.btn_start.setEnabled(self._starting is None)
+        self.show_message(f"Couldn't load {name}. {config.name_for(current)} is still playing.")
 
     def _on_stream_loaded(self, url: str, stream_url: str) -> None:
-        try:
-            self.player.load(stream_url)
-        except Exception:
-            log.exception("VLC load error")
-            self._on_stream_failed(url)
-            return
+        self._starting = url
+        window_id = int(self.vidFrame.winId())
+        self.worker.run(lambda: self.player.play_url(stream_url, window_id),
+                        lambda started: self._on_playing(url, started))
 
-        try:
-            if self.player.is_playing():
-                self.player.stop()
-            self.player.attach(int(self.vidFrame.winId()))
-            started = self.player.play()
-        except Exception:
-            log.exception("VLC playback error")
-            started = False
+    def _on_playing(self, url: str, started: object) -> None:
+        if not self.worker.busy:
+            self._starting = None
+        if self._closing:
+            return
         name = config.name_for(url)
         if not started:
-            self._url = None  # so picking it again retries
-            self.show_message(f"Unable to play {name}.")
+            if self._reconnecting:
+                self.show_message(f"Couldn't reconnect to {name}. Retrying...")
+            else:
+                self._url = None  # so picking it again retries
+                self.show_message(f"Unable to play {name}.")
             return
 
         # Changed only now, so the old video keeps its own folder and name while loading
         self._url = url
         self.save_dir = capture.channel_dir(self.user_dir or config.BASE_DIR, url)
         self.prefix = config.prefix_for(url)
-
+        self._reset_health()
         log.info("Playing %s", url)
-        self.show_message(f"Playing {name}. Press Start to capture.", temporary=True)
+        if self.loader.pending or self._starting:  # another video was picked meanwhile
+            self.show_message(self._activity_message())
+            return
+
+        capturing = self.btn_stop.isEnabled()  # still on after a reconnect
+        if capturing:
+            self.show_message(self._activity_message())
+        else:
+            self.show_message(f"Playing {name}. Press Start to capture.", temporary=True)
         if self.txt_link.text() == url:  # keep anything typed while loading
             self.txt_link.clear()
-        self.btn_start.setEnabled(True)
+        self.btn_start.setEnabled(not capturing)
+
+    def _reset_health(self) -> None:
+        self._position: int | None = None  # at the last check
+        self._progressed = False  # the video has moved since it was loaded
+        self._bad_checks = 0
+
+    def _check_stream(self) -> None:
+        """Reload a stream that has ended, failed or stopped moving."""
+        if self._url is None or self.loader.pending or self._starting:
+            return
+        status = self.player.status()
+        if status is None:
+            return
+        state, position = status
+        moved = position != self._position
+        self._position = position
+        if state != "ended" and moved and position > 0:
+            self._progressed = True
+            self._bad_checks = 0
+            if self._reconnecting:
+                self._reconnecting = False
+                self.show_message(self._activity_message())
+            return
+        # A playing video whose position never moved may just not report one
+        if state == "playing" and not self._progressed:
+            return
+        self._bad_checks += 1
+        if self._bad_checks >= config.STALL_CHECKS:
+            self._reconnect()
+
+    def _reconnect(self) -> None:
+        log.warning("Stream stopped (%s), reloading", self._url)
+        self._bad_checks = 0
+        self._reconnecting = True
+        self.loader.load(self._url)
+        self.show_message(self._activity_message())
 
     def start_capture(self) -> None:
         self._threads = [t for t in self._threads if t.isRunning()]
-        self._duration_thread = capture.DurationThread(self._tick)
         self._capture_thread = capture.CaptureThread(
             self.player.snapshot, float(self.spin_secs.value()),
             self.count, self.save_dir, self.prefix)
         self._capture_thread.captured.connect(self._on_captured)
-        for thread in (self._duration_thread, self._capture_thread):
-            self._threads.append(thread)
-            thread.start()
+        self._threads.append(self._capture_thread)
+        self._capture_thread.start()
+        self.duration_timer.start()
         self._set_capturing(True)
         self.show_message(self._activity_message())
         log.info("Capture started: %s", self.save_dir)
 
     def stop_capture(self) -> None:
-        for thread in (self._capture_thread, self._duration_thread):
-            if thread is not None:
-                thread.stop()
+        if self._capture_thread is not None:
+            self._capture_thread.stop()
+        self.duration_timer.stop()
         self._set_capturing(False)
         self.show_message("Capture stopped.", temporary=True)
         log.info("Capture stopped at %d images", self.count)
@@ -430,8 +491,24 @@ class LiveStreamGui(QMainWindow):
         self.val_duration.setText(capture.format_duration(self.seconds))
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        if self._closed:
+            super().closeEvent(event)
+            return
+        event.ignore()  # the video frame must outlive VLC
+        if self._closing:
+            return
+        self._closing = True
+        self.hide()
+        self.health_timer.stop()
+        self.duration_timer.stop()
+        self.loader.cancel()
         for thread in self._threads:
             thread.stop()
         for thread in self._threads:
             thread.wait(2000)
-        super().closeEvent(event)
+        QtCore.QTimer.singleShot(config.EXIT_TIMEOUT_MS, self._quit)
+        self.worker.run(self.player.stop, lambda _result: self._quit())
+
+    def _quit(self) -> None:
+        self._closed = True
+        QtWidgets.QApplication.quit()

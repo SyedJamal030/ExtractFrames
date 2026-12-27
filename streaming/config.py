@@ -5,6 +5,9 @@ from typing import Any
 APP_TITLE = "Capture YouTube Stream"
 APP_ICON = "assets/icons/app_icn.jpg"
 MESSAGE_MS = 5000
+HEALTH_MS = 5000  # how often the stream is checked
+STALL_CHECKS = 4  # checks in a row without progress before reloading
+EXIT_TIMEOUT_MS = 10000  # longest wait for VLC to stop on Exit
 BASE_DIR = "saved_images"
 README_NAME = "Read Me.txt"
 README_TEXT = (

@@ -3,18 +3,41 @@ from unittest import mock
 
 from PyQt5.QtTest import QTest
 
-from streaming import capture, config, stream
+from streaming import capture, config, stream, ui
 from streaming.ui import LiveStreamGui
 
 GEO, ARY = config.CHANNELS[0].url, config.CHANNELS[1].url
 
 
+class NowWorker:
+    """Stands in for Worker: runs each job at once, or holds it until release()."""
+
+    def __init__(self, parent: object = None) -> None:
+        self.hold = False
+        self.jobs: list = []
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.jobs)
+
+    def run(self, job, done) -> None:
+        self.jobs.append((job, done))
+        if not self.hold:
+            self.release()
+
+    def release(self) -> None:
+        while self.jobs:
+            job, done = self.jobs.pop(0)
+            result = job()
+            done(result)
+
+
 class SwitchTest(unittest.TestCase):
     def setUp(self) -> None:
         # No real lookups or capture threads; the player is a fake
-        for target, name in ((stream, "Thread"), (capture, "CaptureThread"),
-                             (capture, "DurationThread")):
-            patcher = mock.patch.object(target, name)
+        for patcher in (mock.patch.object(stream, "Thread"),
+                        mock.patch.object(capture, "CaptureThread"),
+                        mock.patch.object(ui, "Worker", NowWorker)):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.gui = LiveStreamGui(mock.MagicMock())
@@ -80,7 +103,7 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(self.gui.txt_link.text(), "")
 
     def test_playback_failure_can_be_retried(self) -> None:
-        self.gui.player.play.return_value = False
+        self.gui.player.play_url.return_value = False
         self.gui.play(GEO)
         self.finish()
         self.assertFalse(self.gui.btn_start.isEnabled())
@@ -112,6 +135,60 @@ class SwitchTest(unittest.TestCase):
         self.gui.play("bad")
         self.expire(lambda: self.finish(ok=False))
         self.assertTrue(self.message().startswith("Couldn't load"))
+
+    def check(self, state: str, position: int, times: int = 1) -> None:
+        self.gui.player.status.return_value = (state, position)
+        for _ in range(times):
+            self.gui._check_stream()
+
+    def test_dead_stream_reloads_and_keeps_capturing(self) -> None:
+        self.capture_on_geo()
+        self.check("ended", 0, config.STALL_CHECKS)
+        self.assertEqual(self.gui.loader.pending, GEO)
+        self.assertEqual(self.message(), "Reconnecting to Geo News... Capture is still on.")
+        self.finish()
+        self.gui._capture_thread.stop.assert_not_called()
+        self.assertFalse(self.gui.btn_start.isEnabled())
+        self.check("playing", 100)
+        self.assertEqual(self.message(), "Capturing Geo News...")
+
+    def test_stalled_stream_reloads(self) -> None:
+        self.capture_on_geo()
+        self.check("playing", 100)
+        self.check("playing", 100, config.STALL_CHECKS)
+        self.assertEqual(self.gui.loader.pending, GEO)
+
+    def test_moving_or_untimed_video_is_left_alone(self) -> None:
+        self.capture_on_geo()
+        self.check("playing", -1, config.STALL_CHECKS + 2)
+        for position in range(100, 1000, 100):
+            self.check("playing", position)
+        self.assertIsNone(self.gui.loader.pending)
+
+    def test_failed_reconnect_tries_again(self) -> None:
+        self.capture_on_geo()
+        self.check("ended", 0, config.STALL_CHECKS)
+        self.finish(ok=False)
+        self.assertFalse(self.gui.btn_start.isEnabled())
+        self.check("ended", 0, config.STALL_CHECKS)
+        self.assertEqual(self.gui.loader.pending, GEO)
+
+    def test_start_waits_until_vlc_has_the_video(self) -> None:
+        self.gui.worker.hold = True
+        self.gui.play(GEO)
+        self.finish()
+        self.gui.play(GEO)
+        self.assertEqual(self.message(), "Still loading Geo News...")
+        self.assertFalse(self.gui.btn_start.isEnabled())
+        self.gui.worker.release()
+        self.assertTrue(self.gui.btn_start.isEnabled())
+
+    def test_exit_stops_capture_and_player(self) -> None:
+        self.capture_on_geo()
+        self.gui.close()
+        self.gui._capture_thread.stop.assert_called()
+        self.gui.player.stop.assert_called_once()
+        self.assertFalse(self.gui.duration_timer.isActive())
 
 
 if __name__ == "__main__":

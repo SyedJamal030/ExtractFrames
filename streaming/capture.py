@@ -1,4 +1,4 @@
-"""Save folders, file names and the two timer threads."""
+"""Save folders, file names and the capture thread."""
 import logging
 import os
 import time
@@ -54,37 +54,17 @@ class CaptureThread(QtCore.QThread):
 
     def run(self) -> None:
         while not self._stop_flag.wait(self._interval):
-            self._count += 1
             path = image_path(self._folder, self._prefix, time.localtime())
             try:
-                if not self._snapshot(path):
-                    log.warning("Snapshot failed: %s", path)
+                saved = self._snapshot(path)
             except Exception:
                 log.exception("Snapshot error: %s", path)
+                continue
+            if not saved:
+                log.warning("Snapshot failed: %s", path)
+                continue
+            self._count += 1
             self.captured.emit(self._count)
-
-    def stop(self) -> None:
-        self._stop_flag.set()
-
-
-class DurationThread(QtCore.QThread):
-    """Call `on_tick` once a second.
-
-    on_tick runs on this thread, as in the original (known bug, Phase 9).
-    """
-
-    def __init__(self, on_tick: Callable[[], None], tick: float = 1.0) -> None:
-        super().__init__()
-        self._on_tick = on_tick
-        self._tick = tick
-        self._stop_flag = Event()
-
-    def run(self) -> None:
-        while not self._stop_flag.wait(self._tick):
-            try:
-                self._on_tick()
-            except Exception:
-                log.exception("Duration update failed")
 
     def stop(self) -> None:
         self._stop_flag.set()

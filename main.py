@@ -34,4 +34,8 @@ if __name__ == "__main__":
         sys.exit(1)
     view = LiveStreamGui(player)
     view.show()
-    sys.exit(app.exec_())
+    code = app.exec_()
+    if view.worker.busy:  # VLC never finished stopping: skip teardown, which could crash
+        logging.shutdown()
+        os._exit(code)
+    sys.exit(code)
