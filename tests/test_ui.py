@@ -1,6 +1,8 @@
 import unittest
 from unittest import mock
 
+from PyQt5.QtTest import QTest
+
 from streaming import capture, config, stream
 from streaming.ui import LiveStreamGui
 
@@ -84,6 +86,32 @@ class SwitchTest(unittest.TestCase):
         self.assertFalse(self.gui.btn_start.isEnabled())
         self.gui.play(GEO)
         self.assertEqual(self.gui.loader.pending, GEO)
+
+    def expire(self, action) -> None:
+        """Run an action and wait for its short message to time out."""
+        with mock.patch.object(config, "MESSAGE_MS", 10):
+            action()
+        QTest.qWait(200)
+
+    def test_short_message_returns_to_capturing(self) -> None:
+        self.capture_on_geo()
+        self.expire(lambda: self.gui.play(GEO))
+        self.assertEqual(self.message(), "Capturing Geo News...")
+
+    def test_short_message_returns_to_loading(self) -> None:
+        self.gui.play(GEO)
+        self.expire(lambda: self.gui.play(GEO))
+        self.assertEqual(self.message(), "Loading Geo News...")
+
+    def test_short_message_clears_when_idle(self) -> None:
+        self.capture_on_geo()
+        self.expire(self.gui.stop_capture)
+        self.assertEqual(self.message(), "")
+
+    def test_error_stays(self) -> None:
+        self.gui.play("bad")
+        self.expire(lambda: self.finish(ok=False))
+        self.assertTrue(self.message().startswith("Couldn't load"))
 
 
 if __name__ == "__main__":

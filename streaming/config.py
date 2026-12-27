@@ -4,6 +4,7 @@ from typing import Any
 
 APP_TITLE = "Capture YouTube Stream"
 APP_ICON = "assets/icons/app_icn.jpg"
+MESSAGE_MS = 5000
 BASE_DIR = "saved_images"
 README_NAME = "Read Me.txt"
 README_TEXT = (

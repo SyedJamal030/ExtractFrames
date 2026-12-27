@@ -100,8 +100,7 @@ class LiveStreamGui(QMainWindow):
             button.clicked.connect(lambda _checked, url=channel.url: self.play(url))
         self.btn_location.clicked.connect(self.choose_directory)
         self.btn_exit.clicked.connect(self.close)
-        self.spin_secs.valueChanged.connect(
-            lambda secs: self.show_message(f"Capturing every {secs} sec."))
+        self.statusbar.messageChanged.connect(self._on_message_changed)
 
     def _setup_ui(self) -> None:
         font = QtGui.QFont()
@@ -290,13 +289,25 @@ class LiveStreamGui(QMainWindow):
         for button, channel in zip(self.channel_buttons, config.CHANNELS):
             button.setText(channel.label)
 
-    def show_message(self, message: str) -> None:
-        self.statusbar.showMessage(message)
+    def show_message(self, message: str, temporary: bool = False) -> None:
+        """Show a message; a temporary one gives way to the current activity."""
+        self.statusbar.showMessage(message, config.MESSAGE_MS if temporary else 0)
+
+    def _activity_message(self) -> str:
+        """What is happening right now, or "" when nothing is."""
+        if self.loader.pending:
+            return f"Loading {config.name_for(self.loader.pending)}..."
+        if self.btn_stop.isEnabled():  # capture is running
+            return f"Capturing {config.name_for(self._url)}..."
+        return ""
+
+    def _on_message_changed(self, message: str) -> None:
+        if not message:  # a temporary message has expired
+            self.statusbar.showMessage(self._activity_message())
 
     def choose_directory(self) -> None:
         input_dir = QFileDialog.getExistingDirectory(None, "Select a folder:", expanduser("~"))
         if input_dir == "":
-            self.show_message("Save location unchanged.")
             return
         user_dir = os.path.join(input_dir + "/", config.BASE_DIR)
         try:
@@ -308,22 +319,22 @@ class LiveStreamGui(QMainWindow):
         self.user_dir = user_dir
         self.save_dir = user_dir if self._url is None else capture.channel_dir(user_dir, self._url)
         log.info("Save location: %s", self.save_dir)
-        self.show_message(f"Saving to {self.save_dir}")
+        self.show_message(f"Saving to {self.save_dir}", temporary=True)
 
     def play(self, url: str) -> None:
         if not url:
-            self.show_message("Enter a YouTube URL first.")
+            self.show_message("Enter a YouTube URL first.", temporary=True)
             return
         name = config.name_for(url)
         if url == self.loader.pending:
-            self.show_message(f"Still loading {name}...")
+            self.show_message(f"Still loading {name}...", temporary=True)
             return
         if url == self._url:
             if self.loader.pending:  # back to the playing video: drop the switch
                 self.loader.cancel()
                 self._clear_other_link(url)
                 self.btn_start.setEnabled(True)
-            self.show_message(f"{name} is already playing.")
+            self.show_message(f"{name} is already playing.", temporary=True)
             return
 
         # Switching: nothing from the previous video may carry on
@@ -377,7 +388,7 @@ class LiveStreamGui(QMainWindow):
         self.prefix = config.prefix_for(url)
 
         log.info("Playing %s", url)
-        self.show_message(f"Playing {name}. Press Start to capture.")
+        self.show_message(f"Playing {name}. Press Start to capture.", temporary=True)
         if self.txt_link.text() == url:  # keep anything typed while loading
             self.txt_link.clear()
         self.btn_start.setEnabled(True)
@@ -393,7 +404,7 @@ class LiveStreamGui(QMainWindow):
             self._threads.append(thread)
             thread.start()
         self._set_capturing(True)
-        self.show_message("Capture started.")
+        self.show_message(self._activity_message())
         log.info("Capture started: %s", self.save_dir)
 
     def stop_capture(self) -> None:
@@ -401,7 +412,7 @@ class LiveStreamGui(QMainWindow):
             if thread is not None:
                 thread.stop()
         self._set_capturing(False)
-        self.show_message("Capture stopped.")
+        self.show_message("Capture stopped.", temporary=True)
         log.info("Capture stopped at %d images", self.count)
 
     def _set_capturing(self, capturing: bool) -> None:
