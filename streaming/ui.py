@@ -100,6 +100,8 @@ class LiveStreamGui(QMainWindow):
             button.clicked.connect(lambda _checked, url=channel.url: self.play(url))
         self.btn_location.clicked.connect(self.choose_directory)
         self.btn_exit.clicked.connect(self.close)
+        self.spin_secs.valueChanged.connect(
+            lambda secs: self.show_message(f"Capturing every {secs} sec."))
 
     def _setup_ui(self) -> None:
         font = QtGui.QFont()
@@ -294,6 +296,7 @@ class LiveStreamGui(QMainWindow):
     def choose_directory(self) -> None:
         input_dir = QFileDialog.getExistingDirectory(None, "Select a folder:", expanduser("~"))
         if input_dir == "":
+            self.show_message("Save location unchanged.")
             return
         user_dir = os.path.join(input_dir + "/", config.BASE_DIR)
         try:
@@ -305,20 +308,46 @@ class LiveStreamGui(QMainWindow):
         self.user_dir = user_dir
         self.save_dir = user_dir if self._url is None else capture.channel_dir(user_dir, self._url)
         log.info("Save location: %s", self.save_dir)
+        self.show_message(f"Saving to {self.save_dir}")
 
     def play(self, url: str) -> None:
-        if url == "" or url == self.loader.pending:
+        if not url:
+            self.show_message("Enter a YouTube URL first.")
+            return
+        name = config.name_for(url)
+        if url == self.loader.pending:
+            self.show_message(f"Still loading {name}...")
             return
         if url == self._url:
-            self.loader.cancel()
-            self.show_message("Current URL is playing...")
+            if self.loader.pending:  # back to the playing video: drop the switch
+                self.loader.cancel()
+                self._clear_other_link(url)
+                self.btn_start.setEnabled(True)
+            self.show_message(f"{name} is already playing.")
             return
-        self.show_message("Please wait, fetching the video...")
+
+        # Switching: nothing from the previous video may carry on
+        message = f"Loading {name}..."
+        if self.btn_stop.isEnabled():  # capture is running
+            self.stop_capture()
+            message = f"Capture stopped. {message}"
+        self.btn_start.setEnabled(False)
+        self._clear_other_link(url)
+        self.show_message(message)
         self.loader.load(url)
 
+    def _clear_other_link(self, url: str) -> None:
+        """Empty the text box unless it holds the link being used."""
+        if self.txt_link.text() != url:
+            self.txt_link.clear()
+
     def _on_stream_failed(self, url: str) -> None:
-        self.show_message("Unable to play this URL. Try again. If the issue continues, "
-                          "the URL may expired.")
+        name = config.name_for(url)
+        if self._url is None:
+            self.show_message(f"Couldn't load {name}. Try again; the URL may have expired.")
+            return
+        self.btn_start.setEnabled(True)
+        self.show_message(f"Couldn't load {name}. {config.name_for(self._url)} is still playing.")
 
     def _on_stream_loaded(self, url: str, stream_url: str) -> None:
         try:
@@ -328,28 +357,29 @@ class LiveStreamGui(QMainWindow):
             self._on_stream_failed(url)
             return
 
-        # Changed only now, so the old video keeps its own folder and name while loading
-        self._url = url
-        self.save_dir = capture.channel_dir(self.user_dir or config.BASE_DIR, url)
-        self.prefix = config.prefix_for(url)
-
         try:
             if self.player.is_playing():
-                self.show_message("Please wait, stopping previous video...")
                 self.player.stop()
             self.player.attach(int(self.vidFrame.winId()))
             started = self.player.play()
         except Exception:
             log.exception("VLC playback error")
             started = False
+        name = config.name_for(url)
         if not started:
-            self.show_message("Unable to play this URL")
+            self._url = None  # so picking it again retries
+            self.show_message(f"Unable to play {name}.")
             return
 
+        # Changed only now, so the old video keeps its own folder and name while loading
+        self._url = url
+        self.save_dir = capture.channel_dir(self.user_dir or config.BASE_DIR, url)
+        self.prefix = config.prefix_for(url)
+
         log.info("Playing %s", url)
-        self.show_message("Video started")
+        self.show_message(f"Playing {name}. Press Start to capture.")
         if self.txt_link.text() == url:  # keep anything typed while loading
-            self.txt_link.setText("")
+            self.txt_link.clear()
         self.btn_start.setEnabled(True)
 
     def start_capture(self) -> None:
@@ -363,6 +393,7 @@ class LiveStreamGui(QMainWindow):
             self._threads.append(thread)
             thread.start()
         self._set_capturing(True)
+        self.show_message("Capture started.")
         log.info("Capture started: %s", self.save_dir)
 
     def stop_capture(self) -> None:
@@ -370,6 +401,7 @@ class LiveStreamGui(QMainWindow):
             if thread is not None:
                 thread.stop()
         self._set_capturing(False)
+        self.show_message("Capture stopped.")
         log.info("Capture stopped at %d images", self.count)
 
     def _set_capturing(self, capturing: bool) -> None:

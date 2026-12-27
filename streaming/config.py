@@ -45,6 +45,12 @@ def channel_for(url: str) -> Channel | None:
     return next((c for c in CHANNELS if c.url == url), None)
 
 
+def name_for(url: str) -> str:
+    """Name shown to the user."""
+    channel = channel_for(url)
+    return channel.label.strip() if channel else "Custom link"
+
+
 def folder_for(url: str) -> str:
     channel = channel_for(url)
     return channel.folder if channel else OTHERS_FOLDER
