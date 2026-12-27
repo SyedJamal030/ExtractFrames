@@ -503,6 +503,8 @@ class LiveStreamGui(QMainWindow):
         if not self._sized:  # once, so a size set by hand is kept
             self._sized = True
             self._fit_video_area()
+            # Again once the layout has settled: rows can change height after showing
+            QtCore.QTimer.singleShot(0, self._fit_video_area)
 
     def _fit_video_area(self) -> None:
         """Size the window from the laid out widgets, so font scaling is allowed for."""

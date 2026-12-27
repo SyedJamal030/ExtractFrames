@@ -66,11 +66,20 @@ class SwitchTest(unittest.TestCase):
     def show_on_screen(self, max_height: int) -> None:
         with mock.patch.object(self.gui, "_max_height", return_value=max_height):
             self.gui.show()
-        QTest.qWait(50)
+            QTest.qWait(50)  # the second sizing pass runs after show
 
     def test_video_area_opens_at_16_9(self) -> None:
         self.show_on_screen(2000)
         self.assertEqual(self.gui.width(), config.WINDOW_WIDTH)
+        self.assert_video_16_9()
+
+    def test_video_area_survives_a_late_layout_change(self) -> None:
+        with mock.patch.object(self.gui, "_max_height", return_value=2000):
+            self.gui.show()
+            # Something below the video grows 6 px after the window appears
+            bar = self.gui.statusbar
+            bar.setMinimumHeight(bar.height() + 6)
+            QTest.qWait(50)
         self.assert_video_16_9()
 
     def test_window_fits_a_short_screen(self) -> None:
