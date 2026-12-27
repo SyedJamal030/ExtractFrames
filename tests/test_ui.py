@@ -55,9 +55,31 @@ class SwitchTest(unittest.TestCase):
     def message(self) -> str:
         return self.gui.statusbar.currentMessage()
 
-    def test_window_opens_at_16_9(self) -> None:
+    def assert_video_16_9(self) -> None:
+        frame = self.gui.vidFrame.size()
+        self.assertAlmostEqual(frame.width() / frame.height(), 16 / 9, delta=0.01)
+
+    def show_on_screen(self, max_height: int) -> None:
+        with mock.patch.object(self.gui, "_max_height", return_value=max_height):
+            self.gui.show()
+        QTest.qWait(50)
+
+    def test_video_area_opens_at_16_9(self) -> None:
+        self.show_on_screen(2000)
+        self.assertEqual(self.gui.width(), config.WINDOW_WIDTH)
+        self.assert_video_16_9()
+
+    def test_window_fits_a_short_screen(self) -> None:
+        self.show_on_screen(690)
+        self.assertLessEqual(self.gui.height(), 690)
+        self.assert_video_16_9()
+
+    def test_size_set_by_hand_is_kept(self) -> None:
+        self.show_on_screen(2000)
+        self.gui.resize(1000, 700)
+        self.gui.hide()
         self.gui.show()
-        self.assertEqual(self.gui.width() * 9, self.gui.height() * 16)
+        self.assertEqual((self.gui.width(), self.gui.height()), (1000, 700))
 
     def test_switch_stops_capture(self) -> None:
         self.capture_on_geo()

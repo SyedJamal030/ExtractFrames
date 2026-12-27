@@ -13,6 +13,15 @@ from .stream import StreamLoader
 log = logging.getLogger(__name__)
 
 
+def window_size(width: int, extra_w: int, extra_h: int, max_h: int) -> tuple[int, int]:
+    """Window size with a 16:9 video area; `extra` is what surrounds the video."""
+    height = extra_h + round((width - extra_w) * 9 / 16)
+    if height > max_h:  # too tall for the screen: shrink both sides
+        height = max_h
+        width = extra_w + round((height - extra_h) * 16 / 9)
+    return width, height
+
+
 class LiveStreamGui(QMainWindow):
 
     def __init__(self, player: VlcPlayer) -> None:
@@ -26,6 +35,7 @@ class LiveStreamGui(QMainWindow):
         self._reconnecting = False
         self._closing = False
         self._closed = False
+        self._sized = False
         self._reset_health()
         self.user_dir: str | None = None
         self.save_dir: str = config.BASE_DIR
@@ -48,7 +58,6 @@ class LiveStreamGui(QMainWindow):
         self.setObjectName("mainWindow")
         self.setWindowModality(QtCore.Qt.NonModal)
         self.setMinimumSize(800, 600)
-        self.resize(*config.WINDOW_SIZE)
 
         # Application Icon
         icon = QtGui.QIcon()
@@ -490,6 +499,25 @@ class LiveStreamGui(QMainWindow):
     def _tick(self) -> None:
         self.seconds += 1
         self.val_duration.setText(capture.format_duration(self.seconds))
+
+    def showEvent(self, event: QtGui.QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._sized:  # once, so a size set by hand is kept
+            self._sized = True
+            self._fit_video_area()
+
+    def _fit_video_area(self) -> None:
+        """Size the window from the laid out widgets, so font scaling is allowed for."""
+        width, height = window_size(
+            config.WINDOW_WIDTH, self.width() - self.vidFrame.width(),
+            self.height() - self.vidFrame.height(), self._max_height())
+        width = max(width, self.minimumSizeHint().width())
+        self.setMinimumSize(min(self.minimumWidth(), width), min(self.minimumHeight(), height))
+        self.resize(width, height)
+
+    def _max_height(self) -> int:
+        title_bar = self.style().pixelMetric(QtWidgets.QStyle.PM_TitleBarHeight)
+        return self.screen().availableGeometry().height() - title_bar
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         if self._closed:

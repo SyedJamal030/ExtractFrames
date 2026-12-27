@@ -4,7 +4,7 @@ from typing import Any
 
 APP_TITLE = "Capture YouTube Stream"
 APP_ICON = "assets/icons/app_icn.png"
-WINDOW_SIZE = (1120, 630)  # 16:9 at startup
+WINDOW_WIDTH = 865  # startup width; the height makes the video area 16:9
 MESSAGE_MS = 5000
 HEALTH_MS = 5000  # how often the stream is checked
 STALL_CHECKS = 4  # checks in a row without progress before reloading
