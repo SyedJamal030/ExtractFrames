@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 APP_TITLE = "Capture YouTube Stream"
-APP_ICON = "assets/icons/app_icn.png"
+APP_ICON = "assets/icons/AppIcon.png"
 WINDOW_WIDTH = 865
 MESSAGE_MS = 5000
 HEALTH_MS = 5000  # how often the stream is checked
@@ -20,10 +20,15 @@ README_TEXT = (
 )
 OTHERS_FOLDER = "others"
 OTHERS_PREFIX = "Others"
+DB_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "channels.db"
+)
 
 YDL_OPTS: dict[str, Any] = {
     "quiet": True,
     "no_warnings": True,
+    "noplaylist": True,
+    "extract_flat": "in_playlist",
     "format": "best[ext=mp4]/bestvideo[ext=mp4]/best",
     "format_sort": ["res:480", "+height", "+fps"],
     "extractor_args": {
@@ -34,44 +39,52 @@ YDL_OPTS: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class Channel:
-    label: str
+    name: str
     url: str
     folder: str
     prefix: str
     icon: str
+    id: int = 0
 
 
-# Order here is the button order in the window.
-CHANNELS: tuple[Channel, ...] = (
+# Loaded on first run, after Reset, and when no channels are left.
+DEFAULT_CHANNELS: tuple[Channel, ...] = (
     Channel(
-        " Geo News",
+        "Geo News",
         "https://youtu.be/t3fvgmDDmdc",
         "geo",
         "GEO",
-        "assets/icons/geo_icn.png",
+        "assets/channel_icons/default/Geo_News_Logo.png",
+        1,
     ),
     Channel(
-        " ARY News",
+        "ARY News",
         "https://youtu.be/5FW9ZVMR_7M",
         "ary",
         "ARY",
-        "assets/icons/ary_icn.png",
+        "assets/channel_icons/default/ARY_News_Logo.png",
+        2,
     ),
     Channel(
-        " Samaa News",
+        "Samaa News",
         "https://youtu.be/aiod9yHW7kU",
         "samaa",
         "SAMAA",
-        "assets/icons/samaa_icn.png",
+        "assets/channel_icons/default/Samaa_TV_Logo.png",
+        3,
     ),
     Channel(
-        " Aaj News",
+        "Aaj News",
         "https://youtu.be/gndJHsQ5zR4",
         "aaj",
         "AAJ",
-        "assets/icons/aaj_icn.png",
+        "assets/channel_icons/default/Ajj_News_Logo.png",
+        4,
     ),
 )
+
+# The channels in use, in button order. Replaced with the saved list at startup.
+CHANNELS: tuple[Channel, ...] = DEFAULT_CHANNELS
 
 
 def channel_for(url: str) -> Channel | None:
@@ -81,7 +94,7 @@ def channel_for(url: str) -> Channel | None:
 def name_for(url: str) -> str:
     """Name shown to the user."""
     channel = channel_for(url)
-    return channel.label.strip() if channel else "Custom link"
+    return channel.name if channel else "Custom link"
 
 
 def folder_for(url: str) -> str:

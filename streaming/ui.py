@@ -2,12 +2,16 @@
 
 import logging
 import os
+import sqlite3
 from os.path import expanduser
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog, QMainWindow
 
 from . import capture, config
+from .channel_bar import ChannelBar
+from .channels import ChannelStore
+from .dialog import ChannelDialog
 from .player import VlcPlayer, Worker
 from .stream import StreamLoader
 
@@ -24,14 +28,16 @@ def window_size(width: int, extra_w: int, extra_h: int, max_h: int) -> tuple[int
 
 
 class LiveStreamGui(QMainWindow):
-    def __init__(self, player: VlcPlayer) -> None:
+    def __init__(self, player: VlcPlayer, store: ChannelStore | None = None) -> None:
         super().__init__()
 
         self.player = player
+        self.store = store or ChannelStore(config.DB_FILE)
         self.loader = StreamLoader(self)
         self.worker = Worker(self)  # VLC calls that can block run here
         self._url: str | None = None
         self._starting: str | None = None  # URL being handed to VLC
+        self._generation = 0  # raised on stop, so late VLC results are ignored
         self._reconnecting = False
         self._capturing = False
         self._closing = False
@@ -81,6 +87,7 @@ class LiveStreamGui(QMainWindow):
         self.BtnExtLayout.setContentsMargins(10, 10, 10, 10)
         self.BtnExtLayout.setObjectName("BtnExtLayout")
         self.BtnExtLayout.setSpacing(5)
+        self.btn_manage = QtWidgets.QPushButton(self.centralWidget)
         self.btn_exit = QtWidgets.QPushButton(self.centralWidget)
 
         self.BtnLayout = QtWidgets.QHBoxLayout()
@@ -95,10 +102,7 @@ class LiveStreamGui(QMainWindow):
         self.spin_secs = QtWidgets.QSpinBox(self.centralWidget)
         self.txt_link = QtWidgets.QLineEdit(self.centralWidget)
 
-        self.StandardButtonsLayout = QtWidgets.QHBoxLayout()
-        self.channel_buttons = [
-            QtWidgets.QPushButton(self.centralWidget) for _ in config.CHANNELS
-        ]
+        self.channel_bar = ChannelBar(self.centralWidget)
 
         self.OutLayout = QtWidgets.QHBoxLayout()
         self.lbl_img_count = QtWidgets.QLabel(self.centralWidget)
@@ -118,8 +122,8 @@ class LiveStreamGui(QMainWindow):
         self.txt_link.returnPressed.connect(lambda: self.play(self.txt_link.text()))
         self.btn_start.clicked.connect(self.start_capture)
         self.btn_stop.clicked.connect(self.stop_capture)
-        for button, channel in zip(self.channel_buttons, config.CHANNELS):
-            button.clicked.connect(lambda _checked, url=channel.url: self.play(url))
+        self.channel_bar.picked.connect(self.play)
+        self.btn_manage.clicked.connect(self.manage_channels)
         self.btn_location.clicked.connect(self.choose_directory)
         self.btn_exit.clicked.connect(self.close)
         self.statusbar.messageChanged.connect(self._on_message_changed)
@@ -154,6 +158,11 @@ class LiveStreamGui(QMainWindow):
         sizePolicy.setHorizontalStretch(1)
         sizePolicy.setVerticalStretch(1)
         sizePolicy.setHeightForWidth(self.btn_exit.sizePolicy().hasHeightForWidth())
+
+        self.btn_manage.setMinimumSize(QtCore.QSize(130, 25))
+        self.btn_manage.setFont(font)
+        self.btn_manage.setObjectName("btn_manage")
+        self.BtnExtLayout.addWidget(self.btn_manage, 0, alignment=QtCore.Qt.AlignRight)
 
         self.btn_exit.setSizePolicy(sizePolicy)
         self.btn_exit.setMinimumSize(QtCore.QSize(100, 25))
@@ -212,21 +221,8 @@ class LiveStreamGui(QMainWindow):
         self.BtnLayout.addWidget(self.btn_stop)
         self.gridLayout.addLayout(self.BtnLayout, 2, 0, 1, 1)
 
-        self.StandardButtonsLayout.setContentsMargins(10, 10, 10, 10)
-        self.StandardButtonsLayout.setSpacing(50)
-        self.StandardButtonsLayout.setObjectName("StandardButtonsLayout")
-
-        for button, channel in zip(self.channel_buttons, config.CHANNELS):
-            icon = QtGui.QIcon()
-            icon.addPixmap(
-                QtGui.QPixmap(channel.icon), QtGui.QIcon.Normal, QtGui.QIcon.Off
-            )
-            button.setIcon(icon)
-            button.setFont(font)
-            button.setMinimumSize(QtCore.QSize(100, 35))
-            button.setIconSize(QtCore.QSize(25, 25))
-            self.StandardButtonsLayout.addWidget(button)
-        self.gridLayout.addLayout(self.StandardButtonsLayout, 4, 0, 1, 1)
+        self.channel_bar.setFont(font)
+        self.gridLayout.addWidget(self.channel_bar, 4, 0, 1, 1)
 
         self.OutLayout.setSizeConstraint(QtWidgets.QLayout.SetDefaultConstraint)
         self.OutLayout.setContentsMargins(10, 10, 10, 10)
@@ -289,8 +285,87 @@ class LiveStreamGui(QMainWindow):
         self.btn_location.setText("Select Save Location")
         self.btn_start.setText("Start")
         self.btn_stop.setText("Stop")
-        for button, channel in zip(self.channel_buttons, config.CHANNELS):
-            button.setText(channel.label)
+        self.btn_manage.setText("Manage Channels")
+        self._show_channels()
+
+    def _show_channels(self) -> None:
+        self.channel_bar.set_channels(config.CHANNELS)
+        previous: QtWidgets.QWidget = self.txt_link
+        for button in [*self.channel_bar.buttons, self.channel_bar.more]:
+            QtWidgets.QWidget.setTabOrder(previous, button)
+            previous = button
+
+    def manage_channels(self) -> None:
+        dialog = ChannelDialog(self.store, self)
+        dialog.changed.connect(self.reload_channels)
+        dialog.exec_()
+        dialog.deleteLater()
+
+    def reload_channels(self) -> None:
+        """Use the saved list, and bring the playing or loading video in line."""
+        old = config.CHANNELS
+        playing = self._starting or self._url
+        loading = self.loader.pending
+        try:
+            config.CHANNELS = self.store.load()
+        except (OSError, sqlite3.Error):
+            log.exception("Cannot read %s", self.store.path)
+            self.show_message("Couldn't read your channel list.")
+            return
+        self._show_channels()
+        root = self.user_dir or config.BASE_DIR
+        try:
+            capture.ensure_folders(root)
+        except OSError:
+            log.exception("Cannot create folders in %s", root)
+            self.show_message(f"Couldn't create channel folders in {root}.")
+
+        def affected(
+            url: str | None,
+        ) -> tuple[config.Channel | None, config.Channel | None]:
+            """(before, after) when `url` was a channel's link and no longer is."""
+            before = next((c for c in old if c.url == url), None)
+            if before is None or config.channel_for(url):
+                return None, None
+            return before, next((c for c in config.CHANNELS if c.id == before.id), None)
+
+        was_loading, now_loading = affected(loading)
+        if was_loading:
+            self.loader.cancel()
+        was_playing, now_playing = affected(playing)
+        if was_playing:
+            self._stop_playback()
+            what = "link changed" if now_playing else "was deleted"
+            name = was_playing.name
+            self.show_message(f"Stopped: {name} {what}.", temporary=True)
+
+        # The newest choice wins: what was loading, otherwise what was playing
+        if loading:
+            if was_loading and now_loading:
+                self.play(now_loading.url)
+            elif was_loading and not was_playing:  # keep the "Stopped" message
+                self.btn_start.setEnabled(
+                    self._url is not None and self._starting is None
+                )
+                self.show_message(self._activity_message())
+        elif was_playing and now_playing:
+            self.play(now_playing.url)
+
+        if self._url:  # a pasted link may have gained or lost its channel
+            self.save_dir = capture.channel_dir(root, self._url)
+            self.prefix = config.prefix_for(self._url)
+
+    def _stop_playback(self) -> None:
+        """Back to how the app opens: nothing playing."""
+        self._generation += 1
+        self._url = None
+        self._starting = None
+        self._reconnecting = False
+        self._reset_health()
+        self.prefix = None
+        self.save_dir = self.user_dir or config.BASE_DIR
+        self.btn_start.setEnabled(False)
+        self.worker.run(self.player.stop, lambda _result: self.vidFrame.update())
 
     def show_message(self, message: str, temporary: bool = False) -> None:
         """Show a message; a temporary one gives way to the current activity."""
@@ -384,12 +459,15 @@ class LiveStreamGui(QMainWindow):
     def _on_stream_loaded(self, url: str, stream_url: str) -> None:
         self._starting = url
         window_id = int(self.vidFrame.winId())
+        generation = self._generation
         self.worker.run(
             lambda: self.player.play_url(stream_url, window_id),
-            lambda started: self._on_playing(url, started),
+            lambda started: self._on_playing(url, started, generation),
         )
 
-    def _on_playing(self, url: str, started: object) -> None:
+    def _on_playing(self, url: str, started: object, generation: int) -> None:
+        if generation != self._generation:
+            return
         if not self.worker.busy:
             self._starting = None
         if self._closing:
@@ -486,6 +564,7 @@ class LiveStreamGui(QMainWindow):
 
     def _set_capturing(self, capturing: bool) -> None:
         self.spin_secs.setEnabled(not capturing)
+        self.btn_manage.setEnabled(not capturing)
         self.btn_location.setEnabled(not capturing)
         self.btn_start.setEnabled(not capturing)
         self.btn_stop.setEnabled(capturing)
