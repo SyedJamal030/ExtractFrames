@@ -6,10 +6,21 @@ I built it in 2019-2020, in my final university year, to gather dataset frames f
 
 ## Features
 
+### Done
 - Play one of four news channels (Geo, ARY, Samaa, Aaj) or paste a YouTube URL
-- Capture a frame every N seconds
-- See elapsed time and image count
+- Capture a frame every N seconds, with elapsed time and image count
 - Choose where to save; images are sorted into per-channel folders
+- Streams load in the background, so the window stays responsive
+- Switching channels stops capture; the status bar shows what is happening
+- A stream that ends or freezes is reloaded, and capture carries on
+- Opens with a 16:9 video area
+
+### In progress
+- Manage channel URLs: add, edit, delete and reset (next up)
+
+### Planned
+- Detection switch: when on, save only frames that contain a face
+- Label faces as `mask_face` or `unmask_face`, with clean images and labels in separate files
 
 ## Screenshots
 
@@ -21,15 +32,37 @@ I built it in 2019-2020, in my final university year, to gather dataset frames f
 
 ## Run (Windows)
 
-Needs Python 3.14 and VLC media player (64-bit).
+Needs Python 3.14 and VLC media player (64-bit). Run from the project folder.
 
 ```powershell
 py -3.14 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python streaming.py
+.venv\Scripts\python main.py
 ```
+
+Images are saved in `saved_images/`. Use **Select Save Location** to pick another place, or set `EXTRACT_FRAMES_BASE_DIR` to change the default.
+
+## Tests
+
+```powershell
+.venv\Scripts\python -m unittest -v
+```
+
+## Project layout
+
+| Path | What it holds |
+|---|---|
+| `main.py` | Entry point |
+| `streaming/config.py` | Channels, paths and settings |
+| `streaming/stream.py` | Finds the stream URL with yt-dlp |
+| `streaming/player.py` | VLC playback and its background worker |
+| `streaming/capture.py` | Save folders and the capture thread |
+| `streaming/ui.py` | The window |
+| `tests/` | Unit tests |
 
 ## Notes
 
+- The `v1.0` tag keeps the revived original, a single `streaming.py`.
 - To run today, `pafy` was replaced with `yt-dlp` and the channel links were updated.
-- Only `streaming.py` has been run on the current setup.
+- PyQt5 is pinned to 5.15.11 because 5.15.12 crashed at startup.
+
