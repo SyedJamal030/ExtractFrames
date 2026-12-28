@@ -1,6 +1,7 @@
 import ctypes
 import logging
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ if plugins.is_dir():
     os.environ.setdefault("QT_QPA_PLATFORM_PLUGIN_PATH", str(plugins))
 
 from streaming import capture, config
+from streaming.channels import ChannelStore
 from streaming.player import PlayerError, VlcPlayer
 from streaming.ui import LiveStreamGui
 
@@ -60,6 +62,15 @@ def main() -> int:
     _set_windows_app_id("ExtractFrames")
 
     app = QApplication(sys.argv)
+    store = ChannelStore(config.DB_FILE)
+    notice = ""
+    try:
+        config.CHANNELS = store.load()
+        if store.backup:
+            notice = "The channel list was damaged. Defaults loaded; a backup was kept."
+    except (OSError, sqlite3.Error):
+        log.exception("Cannot read %s", store.path)
+        notice = "Couldn't read your channel list. Showing the default channels."
     try:
         capture.ensure_folders(config.BASE_DIR)
         player = VlcPlayer()
@@ -72,7 +83,9 @@ def main() -> int:
         )
         return 1
 
-    view = LiveStreamGui(player)
+    view = LiveStreamGui(player, store)
+    if notice:
+        view.show_message(notice)
     view.show()
     code = app.exec_()
 

@@ -5,3 +5,5 @@ output/
 saved_images/*/
 .idea
 .idea/
+channels.db
+channels.db.bak-*

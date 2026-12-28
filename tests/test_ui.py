@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -6,6 +7,8 @@ from PyQt5 import QtWidgets
 from PyQt5.QtTest import QTest
 
 from streaming import capture, config, stream, ui
+from streaming.channels import ChannelStore
+from streaming.dialog import ChannelForm
 from streaming.ui import LiveStreamGui
 
 GEO, ARY = config.CHANNELS[0].url, config.CHANNELS[1].url
@@ -239,6 +242,126 @@ class SwitchTest(unittest.TestCase):
         self.gui._capture_thread.stop.assert_called()
         self.gui.player.stop.assert_called_once()
         self.assertFalse(self.gui.duration_timer.isActive())
+
+
+class ManageChannelsTest(unittest.TestCase):
+    setUp_window = SwitchTest.setUp
+    finish = SwitchTest.finish
+    message = SwitchTest.message
+    show_on_screen = SwitchTest.show_on_screen
+    assert_video_16_9 = SwitchTest.assert_video_16_9
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for patcher in (
+            mock.patch.object(config, "CHANNELS", config.DEFAULT_CHANNELS),
+            mock.patch.object(capture, "ensure_folders"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.setUp_window()
+        self.gui.store = self.store = ChannelStore(os.path.join(folder.name, "c.db"))
+
+    def play_geo(self) -> None:
+        self.gui.play(GEO)
+        self.finish()
+
+    def test_manage_is_locked_while_capturing(self) -> None:
+        self.play_geo()
+        self.gui.start_capture()
+        self.assertFalse(self.gui.btn_manage.isEnabled())
+        self.gui.stop_capture()
+        self.assertTrue(self.gui.btn_manage.isEnabled())
+
+    def test_deleting_the_playing_channel_stops_everything(self) -> None:
+        self.play_geo()
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.gui.player.stop.assert_called_once()
+        self.assertIsNone(self.gui._url)
+        self.assertFalse(self.gui.btn_start.isEnabled())
+        self.assertEqual(self.message(), "Stopped: Geo News was deleted.")
+
+    def test_delete_during_a_reconnect_says_why_it_stopped(self) -> None:
+        self.play_geo()
+        self.gui._reconnect()
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.assertIsNone(self.gui.loader.pending)
+        self.assertEqual(self.message(), "Stopped: Geo News was deleted.")
+
+    def test_new_link_for_the_playing_channel_is_loaded(self) -> None:
+        self.play_geo()
+        self.store.update(1, "Geo News", "https://example.com/new")
+        self.gui.reload_channels()
+        self.gui.player.stop.assert_called_once()
+        self.assertEqual(self.gui.loader.pending, "https://example.com/new")
+        self.finish()
+        self.assertEqual(self.gui.prefix, "GEO")
+
+    def test_rename_leaves_the_video_alone(self) -> None:
+        self.play_geo()
+        self.store.update(1, "Geo", GEO)
+        self.gui.reload_channels()
+        self.gui.player.stop.assert_not_called()
+        self.assertEqual(self.gui.channel_bar.buttons[0].text(), " Geo")
+
+    def test_deleting_a_loading_channel_cancels_it(self) -> None:
+        self.play_geo()
+        self.gui.play(ARY)
+        self.store.delete(2)
+        self.gui.reload_channels()
+        self.assertIsNone(self.gui.loader.pending)
+        self.assertEqual(self.gui._url, GEO)
+        self.assertTrue(self.gui.btn_start.isEnabled())
+
+    def test_late_result_after_a_delete_is_ignored(self) -> None:
+        self.gui.worker.hold = True
+        self.play_geo()  # VLC has not answered yet
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.gui.worker.release()
+        self.assertIsNone(self.gui._url)
+        self.assertFalse(self.gui.btn_start.isEnabled())
+
+    def test_extra_channels_go_under_more(self) -> None:
+        for number in range(8):
+            self.store.add(f"Channel {number}", f"https://example.com/{number}")
+        self.show_on_screen(2000)
+        self.gui.reload_channels()
+        QTest.qWait(50)
+        bar = self.gui.channel_bar
+        shown = [b for b in bar.buttons if not b.isHidden()]
+        self.assertFalse(bar.more.isHidden())
+        self.assertEqual(len(shown) + len(bar.menu.actions()), 12)
+        self.assertEqual(self.gui.width(), config.WINDOW_WIDTH)
+        self.assert_video_16_9()
+        bar.menu.actions()[-1].trigger()
+        self.assertEqual(self.gui.loader.pending, "https://example.com/7")
+
+    def test_form_saves_a_new_link_only_if_playable(self) -> None:
+        form = ChannelForm(self.store, parent=self.gui)
+        form.txt_name.setText("Extra")
+        form.txt_url.setText("https://example.com/a")
+        form.save()
+        self.assertFalse(form.btn_save.isEnabled())
+        form.loader._deliver(form.loader._request, form.loader.pending, "")
+        self.assertIn("No playable stream", form.lbl_status.text())
+        self.assertEqual(len(self.store.load()), 4)
+        form.save()
+        form.loader._deliver(form.loader._request, form.loader.pending, "stream")
+        self.assertEqual(self.store.load()[-1].name, "Extra")
+
+    def test_cancelled_check_saves_nothing(self) -> None:
+        form = ChannelForm(self.store, parent=self.gui)
+        form.txt_name.setText("Extra")
+        form.txt_url.setText("https://example.com/a")
+        form.save()
+        request, url = form.loader._request, form.loader.pending
+        form.reject()
+        form.loader._deliver(request, url, "stream")
+        self.assertEqual(len(self.store.load()), 4)
 
 
 if __name__ == "__main__":
