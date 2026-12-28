@@ -7,3 +7,7 @@ saved_images/*/
 .idea/
 channels.db
 channels.db.bak-*
+
+assets/channel_icons/*
+!assets/channel_icons/default/
+

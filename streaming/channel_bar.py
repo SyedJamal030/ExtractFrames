@@ -3,6 +3,7 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .config import Channel
+from .icons import shown_path
 
 BUTTON_HEIGHT = 35
 MARGIN = 10
@@ -40,7 +41,7 @@ class ChannelBar(QtWidgets.QWidget):
         for index, channel in enumerate(channels):
             button = QtWidgets.QPushButton(self)
             button.setText(" " + channel.name.replace("&", "&&"))  # & is not a shortcut
-            button.setIcon(QtGui.QIcon(channel.icon))
+            button.setIcon(QtGui.QIcon(shown_path(channel.icon)))
             button.setIconSize(QtCore.QSize(25, 25))
             button.setMinimumSize(QtCore.QSize(100, BUTTON_HEIGHT))
             button.clicked.connect(lambda _checked, url=channel.url: self.picked.emit(url))

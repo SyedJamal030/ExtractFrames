@@ -54,7 +54,7 @@ DEFAULT_CHANNELS: tuple[Channel, ...] = (
         "https://youtu.be/t3fvgmDDmdc",
         "geo",
         "GEO",
-        "assets/icons/geo_icn.png",
+        "assets/channel_icons/default/Geo_News_Logo.png",
         1,
     ),
     Channel(
@@ -62,7 +62,7 @@ DEFAULT_CHANNELS: tuple[Channel, ...] = (
         "https://youtu.be/5FW9ZVMR_7M",
         "ary",
         "ARY",
-        "assets/icons/ary_icn.png",
+        "assets/channel_icons/default/ARY_News_Logo.png",
         2,
     ),
     Channel(
@@ -70,7 +70,7 @@ DEFAULT_CHANNELS: tuple[Channel, ...] = (
         "https://youtu.be/aiod9yHW7kU",
         "samaa",
         "SAMAA",
-        "assets/icons/samaa_icn.png",
+        "assets/channel_icons/default/Samaa_TV_Logo.png",
         3,
     ),
     Channel(
@@ -78,7 +78,7 @@ DEFAULT_CHANNELS: tuple[Channel, ...] = (
         "https://youtu.be/gndJHsQ5zR4",
         "aaj",
         "AAJ",
-        "assets/icons/aaj_icn.png",
+        "assets/channel_icons/default/Ajj_News_Logo.png",
         4,
     ),
 )

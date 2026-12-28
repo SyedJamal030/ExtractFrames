@@ -9,6 +9,7 @@ I built it in 2019-2020, in my final university year, to gather dataset frames f
 ### Done
 - Play a saved channel (Geo, ARY, Samaa, Aaj by default) or paste a YouTube URL
 - Manage channels: add, edit, delete and reset, with any playable `http`/`https` link
+- Custom channel icons from a PNG/JPG file or image link
 - Capture a frame every N seconds, with elapsed time and image count
 - Choose where to save; images are sorted into per-channel folders
 - Streams load in the background, so the window stays responsive
@@ -58,6 +59,7 @@ Your channel list is kept in `channels.db` in the project folder (not tracked by
 | `streaming/channels.py` | Saved channel list (SQLite) and its rules |
 | `streaming/channel_bar.py` | Channel buttons and the "..." menu |
 | `streaming/dialog.py` | Manage Channels window |
+| `streaming/icons.py` | Custom channel icons |
 | `streaming/stream.py` | Finds the stream URL with yt-dlp |
 | `streaming/player.py` | VLC playback and its background worker |
 | `streaming/capture.py` | Save folders and the capture thread |
