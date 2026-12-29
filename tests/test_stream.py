@@ -4,7 +4,7 @@ from unittest import mock
 
 from PyQt5 import QtCore
 
-from streaming import stream
+from streaming.media import stream
 
 app = QtCore.QCoreApplication.instance() or QtCore.QCoreApplication([])
 

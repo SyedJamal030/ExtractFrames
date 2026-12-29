@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "name": "Geo News",
+    "url": "https://youtu.be/t3fvgmDDmdc",
+    "folder": "geo",
+    "prefix": "GEO",
+    "icon": "assets/channel_icons/default/Geo_News_Logo.png"
+  },
+  {
+    "id": 2,
+    "name": "ARY News",
+    "url": "https://youtu.be/5FW9ZVMR_7M",
+    "folder": "ary",
+    "prefix": "ARY",
+    "icon": "assets/channel_icons/default/ARY_News_Logo.png"
+  },
+  {
+    "id": 3,
+    "name": "Samaa News",
+    "url": "https://youtu.be/aiod9yHW7kU",
+    "folder": "samaa",
+    "prefix": "SAMAA",
+    "icon": "assets/channel_icons/default/Samaa_TV_Logo.png"
+  },
+  {
+    "id": 4,
+    "name": "Aaj News",
+    "url": "https://youtu.be/gndJHsQ5zR4",
+    "folder": "aaj",
+    "prefix": "AAJ",
+    "icon": "assets/channel_icons/default/Ajj_News_Logo.png"
+  }
+]

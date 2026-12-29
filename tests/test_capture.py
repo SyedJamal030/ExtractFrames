@@ -3,7 +3,9 @@ import tempfile
 import time
 import unittest
 
-from streaming import capture, config
+from streaming import config
+from streaming.channels.model import ChannelList
+from streaming.media import capture
 
 
 class HelpersTest(unittest.TestCase):
@@ -13,7 +15,7 @@ class HelpersTest(unittest.TestCase):
 
     def test_channel_dir(self) -> None:
         self.assertEqual(
-            capture.channel_dir("root", config.CHANNELS[2].url),
+            capture.channel_dir("root", ChannelList(), ChannelList().items[2].url),
             os.path.join("root", "samaa"),
         )
 
@@ -27,11 +29,11 @@ class HelpersTest(unittest.TestCase):
     def test_ensure_folders_keeps_readme(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "saved_images")
-            capture.ensure_folders(root)
+            capture.ensure_folders(root, ChannelList())
             readme = os.path.join(root, config.README_NAME)
             with open(readme, "w", encoding="utf-8") as file:
                 file.write("mine")
-            capture.ensure_folders(root)
+            capture.ensure_folders(root, ChannelList())
             with open(readme, encoding="utf-8") as file:
                 self.assertEqual(file.read(), "mine")
             for folder in ("geo", "ary", "samaa", "aaj", "others"):

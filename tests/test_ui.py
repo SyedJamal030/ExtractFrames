@@ -6,12 +6,15 @@ from unittest import mock
 from PyQt5 import QtWidgets
 from PyQt5.QtTest import QTest
 
-from streaming import capture, config, stream, ui
-from streaming.channels import ChannelStore
-from streaming.dialog import ChannelForm
-from streaming.ui import LiveStreamGui
+from streaming import config, loader
+from streaming.channels.model import DEFAULT_CHANNELS
+from streaming.channels.store import ChannelStore
+from streaming.media import capture
+from streaming.ui import window
+from streaming.ui.form import ChannelForm
+from streaming.ui.window import LiveStreamGui
 
-GEO, ARY = config.CHANNELS[0].url, config.CHANNELS[1].url
+GEO, ARY = DEFAULT_CHANNELS[0].url, DEFAULT_CHANNELS[1].url
 
 
 class NowWorker:
@@ -40,9 +43,9 @@ class NowWorker:
 class SwitchTest(unittest.TestCase):
     def setUp(self) -> None:
         for patcher in (
-            mock.patch.object(stream, "Thread"),
+            mock.patch.object(loader, "Thread"),
             mock.patch.object(capture, "CaptureThread"),
-            mock.patch.object(ui, "Worker", NowWorker),
+            mock.patch.object(window, "Worker", NowWorker),
             mock.patch.object(QtWidgets.QApplication, "quit"),
         ):
             patcher.start()
@@ -99,7 +102,7 @@ class SwitchTest(unittest.TestCase):
 
     def test_picked_folder_beats_default_location(self) -> None:
         with mock.patch.object(config, "BASE_DIR", os.path.abspath("elsewhere")), \
-             mock.patch.object(ui.QFileDialog, "getExistingDirectory", return_value="picked"), \
+             mock.patch.object(window.QFileDialog, "getExistingDirectory", return_value="picked"), \
              mock.patch.object(capture, "ensure_folders"):
             self.gui.choose_directory()
         self.assertEqual(self.gui.user_dir, os.path.join("picked", "saved_images"))
@@ -147,6 +150,51 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(
             self.message(), "Couldn't load Custom link. Geo News is still playing."
         )
+
+    def panel_title(self) -> str:
+        """The panel's title, or "" while the video is showing."""
+        if self.gui.video_stack.currentWidget() is not self.gui.message_panel:
+            return ""
+        return self.gui.message_panel.lbl_title.text()
+
+    def test_failed_first_load_shows_the_panel(self) -> None:
+        self.gui.play(GEO)
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "Couldn't load Geo News")
+        self.gui.play(ARY)
+        self.assertEqual(self.panel_title(), "Loading ARY News...")
+        self.finish()
+        self.assertEqual(self.panel_title(), "")
+
+    def test_failed_load_leaves_a_playing_video_uncovered(self) -> None:
+        self.gui.play(GEO)
+        self.finish()
+        self.gui.play(ARY)
+        self.assertEqual(self.panel_title(), "Loading ARY News...")
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "")
+
+    def test_cancelling_a_load_brings_the_video_back(self) -> None:
+        self.gui.play(GEO)
+        self.finish()
+        self.gui.play(ARY)
+        self.gui.play(GEO)
+        self.assertEqual(self.panel_title(), "")
+
+    def test_vlc_failure_shows_the_panel(self) -> None:
+        self.gui.player.play_url.return_value = False
+        self.gui.play(GEO)
+        self.finish()
+        self.assertEqual(self.panel_title(), "Unable to play Geo News")
+
+    def test_failed_reconnect_shows_the_panel_until_video_moves(self) -> None:
+        self.capture_on_geo()
+        self.check("ended", 0, config.STALL_CHECKS)
+        self.assertEqual(self.panel_title(), "Reconnecting to Geo News...")
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "Couldn't reconnect to Geo News")
+        self.check("playing", 100)
+        self.assertEqual(self.panel_title(), "")
 
     def test_switch_clears_unused_link(self) -> None:
         self.gui.txt_link.setText("half typed")
@@ -255,7 +303,6 @@ class ManageChannelsTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for patcher in (
-            mock.patch.object(config, "CHANNELS", config.DEFAULT_CHANNELS),
             mock.patch.object(capture, "ensure_folders"),
         ):
             patcher.start()
@@ -299,6 +346,21 @@ class ManageChannelsTest(unittest.TestCase):
         self.assertEqual(self.gui.loader.pending, "https://example.com/new")
         self.finish()
         self.assertEqual(self.gui.prefix, "GEO")
+
+    def test_deleting_the_failed_channel_clears_the_panel(self) -> None:
+        self.gui.play(GEO)
+        self.finish(ok=False)
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.assertIs(self.gui.video_stack.currentWidget(), self.gui.vidFrame)
+
+    def test_loading_panel_survives_deleting_the_playing_channel(self) -> None:
+        self.play_geo()
+        self.gui.play(ARY)
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.assertEqual(self.gui.message_panel.lbl_title.text(), "Loading ARY News...")
+        self.assertIs(self.gui.video_stack.currentWidget(), self.gui.message_panel)
 
     def test_rename_leaves_the_video_alone(self) -> None:
         self.play_geo()

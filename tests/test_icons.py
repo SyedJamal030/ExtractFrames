@@ -4,9 +4,12 @@ import unittest
 
 from PyQt5 import QtGui
 
-from streaming import config, icons
-from streaming.channels import ChannelError, ChannelStore
-from streaming.dialog import ChannelForm
+from streaming import config
+from streaming.channels import icons
+from streaming.channels.links import ChannelError
+from streaming.channels.model import DEFAULT_CHANNELS
+from streaming.channels.store import ChannelStore
+from streaming.ui.form import ChannelForm
 
 
 def png() -> bytes:
@@ -22,7 +25,7 @@ class IconTest(unittest.TestCase):
         self.store = ChannelStore(os.path.join(self.root, "c.db"))
 
     def copies(self) -> list[str]:
-        path = os.path.join(self.root, icons.FOLDER)
+        path = os.path.join(self.root, config.ICON_FOLDER)
         return os.listdir(path) if os.path.isdir(path) else []
 
     def test_image_is_shrunk_and_others_are_refused(self) -> None:
@@ -36,9 +39,9 @@ class IconTest(unittest.TestCase):
         self.store.add("Extra", "https://example.com/a", png())
         extra = self.store.load()[-1]
         self.assertTrue(os.path.isfile(extra.icon))
-        self.store.update(1, "Geo News", config.DEFAULT_CHANNELS[0].url, png())
-        self.store.update(1, "Geo News", config.DEFAULT_CHANNELS[0].url, b"")
-        self.assertEqual(self.store.load()[0], config.DEFAULT_CHANNELS[0])
+        self.store.update(1, "Geo News", DEFAULT_CHANNELS[0].url, png())
+        self.store.update(1, "Geo News", DEFAULT_CHANNELS[0].url, b"")
+        self.assertEqual(self.store.load()[0], DEFAULT_CHANNELS[0])
         self.assertEqual(len(self.copies()), 1)
         self.store.delete(extra.id)
         self.assertEqual(self.copies(), [])
@@ -47,7 +50,8 @@ class IconTest(unittest.TestCase):
         self.assertEqual(self.copies(), [])
 
     def test_built_in_logos_are_never_removed(self) -> None:
-        logo = os.path.join(self.root, icons.FOLDER, "geo_icn.png")
+        name = os.path.basename(DEFAULT_CHANNELS[0].icon)
+        logo = os.path.join(self.root, config.ICON_FOLDER, name)
         os.makedirs(os.path.dirname(logo))
         with open(logo, "wb") as file:
             file.write(png())
@@ -58,7 +62,7 @@ class IconTest(unittest.TestCase):
         form = ChannelForm(self.store)
         form.txt_icon.setText("https://example.com/logo.png")
         self.assertTrue(form.preview_timer.isActive())
-        form.preview_loader._deliver(form.preview_loader._request, png())
+        form.preview_loader._deliver(form.preview_loader._request, "", png())
         self.assertFalse(form.lbl_icon.pixmap().isNull())
         form.reject()
         self.assertFalse(form.preview_timer.isActive())

@@ -91,7 +91,7 @@ class VlcPlayer:
 class Worker(QtCore.QObject):
     """Run jobs one at a time on a background thread; report back on this object's thread."""
 
-    _done = QtCore.pyqtSignal(object, object)  # callback, result
+    _done = QtCore.pyqtSignal(object, object)
 
     def __init__(self, parent: QtCore.QObject | None = None) -> None:
         super().__init__(parent)

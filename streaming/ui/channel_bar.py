@@ -2,8 +2,8 @@
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from .config import Channel
-from .icons import shown_path
+from ..channels.icons import shown_path
+from ..channels.model import Channel
 
 BUTTON_HEIGHT = 35
 MARGIN = 10
@@ -12,7 +12,7 @@ MORE_WIDTH = 60
 
 
 class ChannelBar(QtWidgets.QWidget):
-    picked = QtCore.pyqtSignal(str)  # channel URL
+    picked = QtCore.pyqtSignal(str)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
