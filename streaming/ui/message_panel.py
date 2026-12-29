@@ -1,9 +1,9 @@
-"""Shown in place of the video when a link fails."""
+"""Shown in place of the video while a link loads or after it fails."""
 
 from PyQt5 import QtCore, QtWidgets
 
 
-class ErrorPanel(QtWidgets.QFrame):
+class MessagePanel(QtWidgets.QFrame):
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setStyleSheet("background: black; color: white;")
@@ -20,6 +20,6 @@ class ErrorPanel(QtWidgets.QFrame):
             layout.addWidget(label)
         layout.addStretch()
 
-    def set_error(self, title: str, hint: str) -> None:
+    def set_text(self, title: str, hint: str) -> None:
         self.lbl_title.setText(title)
         self.lbl_hint.setText(hint)

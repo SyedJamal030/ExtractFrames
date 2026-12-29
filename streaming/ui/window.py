@@ -47,7 +47,7 @@ class LiveStreamGui(MainLayout):
         self.loader = StreamLoader(self)
         self.worker = Worker(self)
         self._url: str | None = None
-        self._error_url: str | None = None  # link the error panel is about
+        self._panel_url: str | None = None  # link the message panel is about
         self._starting: str | None = None
         self._generation = 0  # raised on stop, so late VLC results are ignored
         self._reconnecting = False
@@ -127,7 +127,7 @@ class LiveStreamGui(MainLayout):
                 return None, None
             return before, next((c for c in self.channels.items if c.id == before.id), None)
 
-        if affected(self._error_url)[0]:
+        if affected(self._panel_url)[0]:
             self._show_video()
 
         was_loading, now_loading = affected(loading)
@@ -149,6 +149,8 @@ class LiveStreamGui(MainLayout):
                     self._url is not None and self._starting is None
                 )
                 self.show_message(self._activity_message())
+            elif was_playing and not was_loading:  # stopping uncovered the video
+                self._show_panel(loading, f"Loading {self.channels.name_for(loading)}...")
         elif was_playing and now_playing:
             self.play(now_playing.url)
 
@@ -173,13 +175,13 @@ class LiveStreamGui(MainLayout):
         """Show a message; a temporary one gives way to the current activity."""
         self.statusbar.showMessage(message, config.MESSAGE_MS if temporary else 0)
 
-    def _show_error(self, url: str, title: str, hint: str = LINK_HINT) -> None:
-        self._error_url = url
-        self.error_panel.set_error(title, hint)
-        self.video_stack.setCurrentWidget(self.error_panel)
+    def _show_panel(self, url: str, title: str, hint: str = "") -> None:
+        self._panel_url = url
+        self.message_panel.set_text(title, hint)
+        self.video_stack.setCurrentWidget(self.message_panel)
 
     def _show_video(self) -> None:
-        self._error_url = None
+        self._panel_url = None
         self.video_stack.setCurrentWidget(self.vidFrame)
 
     def _activity_message(self) -> str:
@@ -231,6 +233,7 @@ class LiveStreamGui(MainLayout):
         ):  # back to the video VLC has: drop the switch
             if self.loader.pending:
                 self.loader.cancel()
+                self._show_video()
                 self._clear_other_link(url)
                 self.btn_start.setEnabled(self._starting is None)
             self.show_message(f"{name} is already playing.", temporary=True)
@@ -241,7 +244,7 @@ class LiveStreamGui(MainLayout):
             self.stop_capture()
             message = f"Capture stopped. {message}"
         self._reconnecting = False
-        self._show_video()
+        self._show_panel(url, f"Loading {name}...")
         self.btn_start.setEnabled(False)
         self._clear_other_link(url)
         self.show_message(message)
@@ -256,15 +259,16 @@ class LiveStreamGui(MainLayout):
         name = self.channels.name_for(url)
         if self._reconnecting:  # the health check tries again
             self.show_message(f"Couldn't reconnect to {name}. Retrying...")
-            self._show_error(url, f"Couldn't reconnect to {name}", RETRY_HINT)
+            self._show_panel(url, f"Couldn't reconnect to {name}", RETRY_HINT)
             return
         current = self._starting or self._url
         if current is None:
-            self._show_error(url, f"Couldn't load {name}")
+            self._show_panel(url, f"Couldn't load {name}", LINK_HINT)
             self.show_message(
                 f"Couldn't load {name}. Try again; the URL may have expired."
             )
             return
+        self._show_video()
         self.btn_start.setEnabled(self._starting is None)
         self.show_message(
             f"Couldn't load {name}. {self.channels.name_for(current)} is still playing."
@@ -297,7 +301,7 @@ class LiveStreamGui(MainLayout):
                 self.show_message(f"Unable to play {name}.")
                 title, hint = f"Unable to play {name}", LINK_HINT
             if not (self.loader.pending or self._starting):
-                self._show_error(url, title, hint)
+                self._show_panel(url, title, hint)
             return
 
         self._url = url
@@ -355,6 +359,8 @@ class LiveStreamGui(MainLayout):
         self._bad_checks = 0
         self._reconnecting = True
         self.loader.load(self._url)
+        name = self.channels.name_for(self._url)
+        self._show_panel(self._url, f"Reconnecting to {name}...")
         self.show_message(self._activity_message())
 
     def start_capture(self) -> None:
