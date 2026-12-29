@@ -47,7 +47,8 @@ class IconTest(unittest.TestCase):
         self.assertEqual(self.copies(), [])
 
     def test_built_in_logos_are_never_removed(self) -> None:
-        logo = os.path.join(self.root, icons.FOLDER, "geo_icn.png")
+        name = os.path.basename(config.DEFAULT_CHANNELS[0].icon)
+        logo = os.path.join(self.root, icons.FOLDER, name)
         os.makedirs(os.path.dirname(logo))
         with open(logo, "wb") as file:
             file.write(png())

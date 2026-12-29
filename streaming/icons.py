@@ -31,7 +31,7 @@ def is_built_in(path: str) -> bool:
     return any(os.path.basename(c.icon) == name for c in config.DEFAULT_CHANNELS)
 
 
-def default_icon(channel_id: int | None) -> str:
+def default_icon(channel_id: int | None = None) -> str:
     return next(
         (c.icon for c in config.DEFAULT_CHANNELS if c.id == channel_id), config.APP_ICON
     )
