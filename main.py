@@ -13,10 +13,12 @@ plugins = Path(PyQt5.__file__).parent / "Qt5" / "plugins" / "platforms"
 if plugins.is_dir():
     os.environ.setdefault("QT_QPA_PLATFORM_PLUGIN_PATH", str(plugins))
 
-from streaming import capture, config
-from streaming.channels import ChannelStore
-from streaming.player import PlayerError, VlcPlayer
-from streaming.ui import LiveStreamGui
+from streaming import config
+from streaming.channels.model import ChannelList
+from streaming.channels.store import ChannelStore
+from streaming.media import capture
+from streaming.media.player import PlayerError, VlcPlayer
+from streaming.ui.window import LiveStreamGui
 
 log = logging.getLogger("streaming")
 
@@ -63,16 +65,17 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     store = ChannelStore(config.DB_FILE)
+    channels = ChannelList()
     notice = ""
     try:
-        config.CHANNELS = store.load()
+        channels.items = store.load()
         if store.backup:
             notice = "The channel list was damaged. Defaults loaded; a backup was kept."
     except (OSError, sqlite3.Error):
         log.exception("Cannot read %s", store.path)
         notice = "Couldn't read your channel list. Showing the default channels."
     try:
-        capture.ensure_folders(config.BASE_DIR)
+        capture.ensure_folders(config.BASE_DIR, channels)
         player = VlcPlayer()
     except (OSError, PlayerError) as ex:
         log.exception("Startup failed")
@@ -83,7 +86,7 @@ def main() -> int:
         )
         return 1
 
-    view = LiveStreamGui(player, store)
+    view = LiveStreamGui(player, store, channels)
     if notice:
         view.show_message(notice)
     view.show()

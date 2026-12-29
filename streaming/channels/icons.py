@@ -3,16 +3,16 @@
 import logging
 import os
 import uuid
-from threading import Thread
 from urllib.request import Request, urlopen
 
 from PyQt5 import QtCore, QtGui
 
-from . import config
+from .. import config
+from ..loader import BackgroundLoader
+from .model import DEFAULT_CHANNELS
 
 log = logging.getLogger(__name__)
 
-FOLDER = "assets/channel_icons"
 MAX_DOWNLOAD = 2 * 1024 * 1024
 SIZE = 64
 
@@ -28,12 +28,12 @@ def shown_path(icon: str) -> str:
 
 def is_built_in(path: str) -> bool:
     name = os.path.basename(path)
-    return any(os.path.basename(c.icon) == name for c in config.DEFAULT_CHANNELS)
+    return any(os.path.basename(c.icon) == name for c in DEFAULT_CHANNELS)
 
 
 def default_icon(channel_id: int | None = None) -> str:
     return next(
-        (c.icon for c in config.DEFAULT_CHANNELS if c.id == channel_id), config.APP_ICON
+        (c.icon for c in DEFAULT_CHANNELS if c.id == channel_id), config.APP_ICON
     )
 
 
@@ -75,8 +75,8 @@ def to_png(data: bytes) -> bytes:
 
 def save(root: str, name: str, png: bytes) -> str:
     """Write a new copy; returns the path to keep in the database."""
-    os.makedirs(os.path.join(root, FOLDER), exist_ok=True)
-    relative = f"{FOLDER}/{name}_Logo-{uuid.uuid4().hex[:8]}.png"
+    os.makedirs(os.path.join(root, config.ICON_FOLDER), exist_ok=True)
+    relative = f"{config.ICON_FOLDER}/{name}_Logo-{uuid.uuid4().hex[:8]}.png"
     with open(os.path.join(root, relative), "wb") as file:
         file.write(png)
     return relative
@@ -84,7 +84,7 @@ def save(root: str, name: str, png: bytes) -> str:
 
 def discard(root: str, path: str) -> None:
     """Remove a copy made by save(); built-in logos and other folders are left alone."""
-    folder = os.path.abspath(os.path.join(root, FOLDER))
+    folder = os.path.abspath(os.path.join(root, config.ICON_FOLDER))
     full = os.path.abspath(path)
     if os.path.dirname(full) != folder or is_built_in(full):
         return
@@ -94,39 +94,19 @@ def discard(root: str, path: str) -> None:
         log.warning("Cannot remove %s: %s", path, ex)
 
 
-class IconLoader(QtCore.QObject):
-    """read() and to_png() in the background, so a slow link cannot freeze the window."""
+class IconLoader(BackgroundLoader):
+    """read() and to_png(), for links that may be slow."""
 
     loaded = QtCore.pyqtSignal(bytes)
     failed = QtCore.pyqtSignal(str)
-    _done = QtCore.pyqtSignal(int, object)  # request number, PNG bytes or IconError
 
-    def __init__(self, parent: QtCore.QObject | None = None) -> None:
-        super().__init__(parent)
-        self.pending = False
-        self._request = 0
-        self._done.connect(self._deliver)
-
-    def load(self, source: str) -> None:
-        self._request += 1
-        self.pending = True
-        Thread(target=self._work, args=(self._request, source), daemon=True).start()
-
-    def cancel(self) -> None:
-        self._request += 1
-        self.pending = False
-
-    def _work(self, request: int, source: str) -> None:
+    def _fetch(self, source: str) -> object:
         try:
-            result: object = to_png(read(source))
+            return to_png(read(source))
         except IconError as ex:
-            result = ex
-        self._done.emit(request, result)
+            return ex
 
-    def _deliver(self, request: int, result: object) -> None:
-        if request != self._request:
-            return
-        self.pending = False
+    def _report(self, source: str, result: object) -> None:
         if isinstance(result, bytes):
             self.loaded.emit(result)
         else:

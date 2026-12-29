@@ -6,12 +6,15 @@ from unittest import mock
 from PyQt5 import QtWidgets
 from PyQt5.QtTest import QTest
 
-from streaming import capture, config, stream, ui
-from streaming.channels import ChannelStore
-from streaming.dialog import ChannelForm
-from streaming.ui import LiveStreamGui
+from streaming import config, loader
+from streaming.channels.model import DEFAULT_CHANNELS
+from streaming.channels.store import ChannelStore
+from streaming.media import capture
+from streaming.ui import window
+from streaming.ui.form import ChannelForm
+from streaming.ui.window import LiveStreamGui
 
-GEO, ARY = config.CHANNELS[0].url, config.CHANNELS[1].url
+GEO, ARY = DEFAULT_CHANNELS[0].url, DEFAULT_CHANNELS[1].url
 
 
 class NowWorker:
@@ -40,9 +43,9 @@ class NowWorker:
 class SwitchTest(unittest.TestCase):
     def setUp(self) -> None:
         for patcher in (
-            mock.patch.object(stream, "Thread"),
+            mock.patch.object(loader, "Thread"),
             mock.patch.object(capture, "CaptureThread"),
-            mock.patch.object(ui, "Worker", NowWorker),
+            mock.patch.object(window, "Worker", NowWorker),
             mock.patch.object(QtWidgets.QApplication, "quit"),
         ):
             patcher.start()
@@ -99,7 +102,7 @@ class SwitchTest(unittest.TestCase):
 
     def test_picked_folder_beats_default_location(self) -> None:
         with mock.patch.object(config, "BASE_DIR", os.path.abspath("elsewhere")), \
-             mock.patch.object(ui.QFileDialog, "getExistingDirectory", return_value="picked"), \
+             mock.patch.object(window.QFileDialog, "getExistingDirectory", return_value="picked"), \
              mock.patch.object(capture, "ensure_folders"):
             self.gui.choose_directory()
         self.assertEqual(self.gui.user_dir, os.path.join("picked", "saved_images"))
@@ -255,7 +258,6 @@ class ManageChannelsTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for patcher in (
-            mock.patch.object(config, "CHANNELS", config.DEFAULT_CHANNELS),
             mock.patch.object(capture, "ensure_folders"),
         ):
             patcher.start()

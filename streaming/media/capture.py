@@ -8,12 +8,13 @@ from threading import Event
 
 from PyQt5 import QtCore
 
-from . import config
+from .. import config
+from ..channels.model import ChannelList
 
 log = logging.getLogger(__name__)
 
 
-def ensure_folders(root: str) -> None:
+def ensure_folders(root: str, channels: ChannelList) -> None:
     """Create the save folder and its channel subfolders."""
     if not os.path.exists(root):
         os.makedirs(root)
@@ -21,12 +22,12 @@ def ensure_folders(root: str) -> None:
             os.path.join(root, config.README_NAME), "w", encoding="utf-8"
         ) as readme:
             readme.write(config.README_TEXT)
-    for folder in [c.folder for c in config.CHANNELS] + [config.OTHERS_FOLDER]:
+    for folder in [c.folder for c in channels.items] + [config.OTHERS_FOLDER]:
         os.makedirs(os.path.join(root, folder), exist_ok=True)
 
 
-def channel_dir(root: str, url: str) -> str:
-    return os.path.join(root, config.folder_for(url))
+def channel_dir(root: str, channels: ChannelList, url: str) -> str:
+    return os.path.join(root, channels.folder_for(url))
 
 
 def image_path(folder: str, prefix: str | None, when: time.struct_time) -> str:

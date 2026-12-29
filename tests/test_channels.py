@@ -2,8 +2,11 @@ import os
 import tempfile
 import unittest
 
-from streaming import channels, config
-from streaming.channels import ChannelError, ChannelStore, normalize_url
+from streaming import config
+from streaming.channels import links, store
+from streaming.channels.links import ChannelError, normalize_url
+from streaming.channels.model import DEFAULT_CHANNELS
+from streaming.channels.store import ChannelStore
 
 
 class NormalizeTest(unittest.TestCase):
@@ -45,7 +48,7 @@ class StoreTest(unittest.TestCase):
         return [c.name for c in ChannelStore(self.path).load()]  # as after a restart
 
     def test_first_run_has_the_defaults(self) -> None:
-        self.assertEqual(self.store.load(), config.DEFAULT_CHANNELS)
+        self.assertEqual(self.store.load(), DEFAULT_CHANNELS)
 
     def test_add_edit_delete_survive_a_restart(self) -> None:
         self.store.add("Dunya News", "https://example.com/live.m3u8")
@@ -61,7 +64,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.names(), ["ARY News", "Samaa News", "Aaj News", "Dunya"])
 
     def test_no_duplicates(self) -> None:
-        geo = config.DEFAULT_CHANNELS[0]
+        geo = DEFAULT_CHANNELS[0]
         for name, url in (
             ("geo news", "https://example.com/a"),
             ("New", geo.url),
@@ -76,29 +79,29 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(len(self.names()), 4)
 
     def test_folder_names(self) -> None:
-        self.assertEqual(channels.folder_name("Geo!", {"geo"}), "geo_2")
-        self.assertEqual(channels.folder_name("Others", set()), "others_2")
-        self.assertEqual(channels.folder_name("CON", set()), "con_2")
-        self.assertEqual(channels.folder_name("\u062c\u06cc\u0648", set()), "channel")
+        self.assertEqual(links.folder_name("Geo!", {"geo"}), "geo_2")
+        self.assertEqual(links.folder_name("Others", set()), "others_2")
+        self.assertEqual(links.folder_name("CON", set()), "con_2")
+        self.assertEqual(links.folder_name("\u062c\u06cc\u0648", set()), "channel")
 
     def test_reset_restores_the_defaults(self) -> None:
         self.store.add("Extra", "https://example.com/a")
         self.store.update(1, "Changed", "https://example.com/b")
         self.store.reset()
-        self.assertEqual(self.store.load(), config.DEFAULT_CHANNELS)
+        self.assertEqual(self.store.load(), DEFAULT_CHANNELS)
         self.store.add("Extra", "https://example.com/a")
         self.assertGreater(self.store.load()[-1].id, 4)
 
     def test_deleting_everything_brings_the_defaults_back(self) -> None:
         for channel in self.store.load():
             self.store.delete(channel.id)
-        self.assertEqual(self.store.load(), config.DEFAULT_CHANNELS)
+        self.assertEqual(self.store.load(), DEFAULT_CHANNELS)
 
     def test_damaged_file_is_kept_aside(self) -> None:
         with open(self.path, "wb") as file:
             file.write(b"not a database" * 100)
-        with self.assertLogs(channels.log, "ERROR"):
-            self.assertEqual(self.store.load(), config.DEFAULT_CHANNELS)
+        with self.assertLogs(store.log, "ERROR"):
+            self.assertEqual(self.store.load(), DEFAULT_CHANNELS)
         with open(self.store.backup, "rb") as file:
             self.assertTrue(file.read().startswith(b"not a database"))
 

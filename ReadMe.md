@@ -55,15 +55,11 @@ Your channel list is kept in `channels.db` in the project folder (not tracked by
 | Path | What it holds |
 |---|---|
 | `main.py` | Entry point |
-| `streaming/config.py` | Default channels, paths and settings |
-| `streaming/channels.py` | Saved channel list (SQLite) and its rules |
-| `streaming/channel_bar.py` | Channel buttons and the "..." menu |
-| `streaming/dialog.py` | Manage Channels window |
-| `streaming/icons.py` | Custom channel icons |
-| `streaming/stream.py` | Finds the stream URL with yt-dlp |
-| `streaming/player.py` | VLC playback and its background worker |
-| `streaming/capture.py` | Save folders and the capture thread |
-| `streaming/ui.py` | The window |
+| `streaming/config.py` | Settings and paths |
+| `streaming/loader.py` | Background lookup shared by streams and icons |
+| `streaming/channels/` | Channel model, SQLite store, link rules, icons, defaults |
+| `streaming/media/` | VLC player, stream lookup, frame capture |
+| `streaming/ui/` | Main window, its layout, channel bar and dialogs |
 | `tests/` | Unit tests |
 
 ## Notes

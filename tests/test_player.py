@@ -5,7 +5,7 @@ from unittest import mock
 
 from PyQt5.QtTest import QTest
 
-from streaming.player import PlayerError, VlcPlayer, Worker
+from streaming.media.player import PlayerError, VlcPlayer, Worker
 
 
 class WorkerTest(unittest.TestCase):
