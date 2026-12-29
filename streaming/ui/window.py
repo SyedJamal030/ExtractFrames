@@ -19,6 +19,9 @@ from .layout import MainLayout
 
 log = logging.getLogger(__name__)
 
+LINK_HINT = "Check the link and your connection, then try again. It may have expired."
+RETRY_HINT = "Retrying..."
+
 
 def window_size(width: int, extra_w: int, extra_h: int, max_h: int) -> tuple[int, int]:
     """Window size with a 16:9 video area; `extra` is what surrounds the video."""
@@ -44,6 +47,7 @@ class LiveStreamGui(MainLayout):
         self.loader = StreamLoader(self)
         self.worker = Worker(self)
         self._url: str | None = None
+        self._error_url: str | None = None  # link the error panel is about
         self._starting: str | None = None
         self._generation = 0  # raised on stop, so late VLC results are ignored
         self._reconnecting = False
@@ -123,6 +127,9 @@ class LiveStreamGui(MainLayout):
                 return None, None
             return before, next((c for c in self.channels.items if c.id == before.id), None)
 
+        if affected(self._error_url)[0]:
+            self._show_video()
+
         was_loading, now_loading = affected(loading)
         if was_loading:
             self.loader.cancel()
@@ -155,6 +162,7 @@ class LiveStreamGui(MainLayout):
         self._url = None
         self._starting = None
         self._reconnecting = False
+        self._show_video()
         self._reset_health()
         self.prefix = None
         self.save_dir = self.user_dir or config.BASE_DIR
@@ -164,6 +172,15 @@ class LiveStreamGui(MainLayout):
     def show_message(self, message: str, temporary: bool = False) -> None:
         """Show a message; a temporary one gives way to the current activity."""
         self.statusbar.showMessage(message, config.MESSAGE_MS if temporary else 0)
+
+    def _show_error(self, url: str, title: str, hint: str = LINK_HINT) -> None:
+        self._error_url = url
+        self.error_panel.set_error(title, hint)
+        self.video_stack.setCurrentWidget(self.error_panel)
+
+    def _show_video(self) -> None:
+        self._error_url = None
+        self.video_stack.setCurrentWidget(self.vidFrame)
 
     def _activity_message(self) -> str:
         """What is happening right now, or "" when nothing is."""
@@ -224,6 +241,7 @@ class LiveStreamGui(MainLayout):
             self.stop_capture()
             message = f"Capture stopped. {message}"
         self._reconnecting = False
+        self._show_video()
         self.btn_start.setEnabled(False)
         self._clear_other_link(url)
         self.show_message(message)
@@ -238,9 +256,11 @@ class LiveStreamGui(MainLayout):
         name = self.channels.name_for(url)
         if self._reconnecting:  # the health check tries again
             self.show_message(f"Couldn't reconnect to {name}. Retrying...")
+            self._show_error(url, f"Couldn't reconnect to {name}", RETRY_HINT)
             return
         current = self._starting or self._url
         if current is None:
+            self._show_error(url, f"Couldn't load {name}")
             self.show_message(
                 f"Couldn't load {name}. Try again; the URL may have expired."
             )
@@ -252,6 +272,7 @@ class LiveStreamGui(MainLayout):
 
     def _on_stream_loaded(self, url: str, stream_url: str) -> None:
         self._starting = url
+        self._show_video()
         window_id = int(self.vidFrame.winId())
         generation = self._generation
         self.worker.run(
@@ -270,9 +291,13 @@ class LiveStreamGui(MainLayout):
         if not started:
             if self._reconnecting:
                 self.show_message(f"Couldn't reconnect to {name}. Retrying...")
+                title, hint = f"Couldn't reconnect to {name}", RETRY_HINT
             else:
                 self._url = None  # so picking it again retries
                 self.show_message(f"Unable to play {name}.")
+                title, hint = f"Unable to play {name}", LINK_HINT
+            if not (self.loader.pending or self._starting):
+                self._show_error(url, title, hint)
             return
 
         self._url = url
@@ -316,6 +341,7 @@ class LiveStreamGui(MainLayout):
             self._bad_checks = 0
             if self._reconnecting:
                 self._reconnecting = False
+                self._show_video()
                 self.show_message(self._activity_message())
             return
         if state == "playing" and not self._progressed:

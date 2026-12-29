@@ -4,6 +4,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .. import config
 from .channel_bar import ChannelBar
+from .error_panel import ErrorPanel
 
 VALUE_STYLE = "background-color: rgb(85, 255, 255);"
 
@@ -52,6 +53,8 @@ class MainLayout(QtWidgets.QMainWindow):
         self.vidFrame = QtWidgets.QFrame(central)
         self.vidFrame.setAttribute(QtCore.Qt.WA_DontCreateNativeAncestors)
 
+        self.error_panel = ErrorPanel(central)
+
         # Creation order sets the Tab order.
         self.btn_manage = QtWidgets.QPushButton("Manage Channels", central)
         self.btn_exit = QtWidgets.QPushButton("Exit", central)
@@ -80,7 +83,10 @@ class MainLayout(QtWidgets.QMainWindow):
         row = QtWidgets.QVBoxLayout()
         row.setContentsMargins(10, 10, 10, 10)
         row.setSpacing(5)
-        row.addWidget(self.vidFrame)
+        self.video_stack = QtWidgets.QStackedLayout()
+        self.video_stack.addWidget(self.vidFrame)
+        self.video_stack.addWidget(self.error_panel)
+        row.addLayout(self.video_stack)
         return row
 
     def _link_row(self) -> QtWidgets.QHBoxLayout:

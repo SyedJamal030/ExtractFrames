@@ -151,6 +151,40 @@ class SwitchTest(unittest.TestCase):
             self.message(), "Couldn't load Custom link. Geo News is still playing."
         )
 
+    def panel_title(self) -> str:
+        """The error panel's title, or "" while the video is showing."""
+        if self.gui.video_stack.currentWidget() is not self.gui.error_panel:
+            return ""
+        return self.gui.error_panel.lbl_title.text()
+
+    def test_failed_first_load_shows_the_panel_until_another_pick(self) -> None:
+        self.gui.play(GEO)
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "Couldn't load Geo News")
+        self.gui.play(ARY)
+        self.assertEqual(self.panel_title(), "")
+
+    def test_failed_load_leaves_a_playing_video_uncovered(self) -> None:
+        self.gui.play(GEO)
+        self.finish()
+        self.gui.play(ARY)
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "")
+
+    def test_vlc_failure_shows_the_panel(self) -> None:
+        self.gui.player.play_url.return_value = False
+        self.gui.play(GEO)
+        self.finish()
+        self.assertEqual(self.panel_title(), "Unable to play Geo News")
+
+    def test_failed_reconnect_shows_the_panel_until_video_moves(self) -> None:
+        self.capture_on_geo()
+        self.check("ended", 0, config.STALL_CHECKS)
+        self.finish(ok=False)
+        self.assertEqual(self.panel_title(), "Couldn't reconnect to Geo News")
+        self.check("playing", 100)
+        self.assertEqual(self.panel_title(), "")
+
     def test_switch_clears_unused_link(self) -> None:
         self.gui.txt_link.setText("half typed")
         self.gui.play(GEO)
@@ -301,6 +335,13 @@ class ManageChannelsTest(unittest.TestCase):
         self.assertEqual(self.gui.loader.pending, "https://example.com/new")
         self.finish()
         self.assertEqual(self.gui.prefix, "GEO")
+
+    def test_deleting_the_failed_channel_clears_the_panel(self) -> None:
+        self.gui.play(GEO)
+        self.finish(ok=False)
+        self.store.delete(1)
+        self.gui.reload_channels()
+        self.assertIs(self.gui.video_stack.currentWidget(), self.gui.vidFrame)
 
     def test_rename_leaves_the_video_alone(self) -> None:
         self.play_geo()
